@@ -95,6 +95,12 @@ It kept every failed CID visible rather than treating code-only equality as
 full runtime acceptance. The technical-writing reference format keeps the
 failed gate separate from the recovery procedure.
 
+## Cross-chain compiler comparison
+
+The [comparison matrix](../forks/metadata-recovery/payloads/cross-chain-comparison.json) checks three targets on each of the eight chains in the pinned deployment catalog. Twenty-one observed on-chain metadata trailers match the saved Ethereum trailers. Fourteen observed on-chain runtimes match the saved Ethereum bytes, including the three Ethereum targets. Sourcify reports partial runtime matches for all 24 records. None of the recompiled trailers matches the corresponding Ethereum trailer.
+
+Replays of the three publicly indexed Avalanche inputs with pinned solc `0.8.10` and `0.8.19` emitted the same candidate CIDs as the earlier mismatches in this record. The implementation's creation input is corroborated by PublicNode and Sourcify, and the Routescan receipt records the successful deployment. The Avalanche compiler result still differs from the full creation prefix. Constructor binding and full-runtime acceptance remain open for the affected targets.
+
 ## Reopen the feasibility gate
 
 Obtain either the raw metadata JSON matching each CID above or original
