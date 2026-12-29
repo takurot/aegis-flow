@@ -123,6 +123,7 @@ class RuntimeBatchTests(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertEqual(out, '')
         self.assertIn('runtime batch verification failed', err)
+        return err
 
     def test_offline_replays_each_available_target_and_keeps_holds(self):
         status, out, _ = self.invoke()
@@ -180,14 +181,17 @@ class RuntimeBatchTests(unittest.TestCase):
     def test_missing_or_invalid_rpc_configuration_fails_closed(self):
         for input_url in ('', 'http://example.test/private-credential'):
             with self.subTest(input_url=input_url), patch.dict(os.environ, {'SENTINEL_RPC_URL': input_url}):
-                self.assert_fails_closed('--live')
+                self.assertIn('RPC configuration: missing or invalid HTTPS endpoint', self.assert_fails_closed('--live'))
         self.preflight.assert_not_called()
         self.get_rpc.assert_not_called()
 
     def test_invalid_responses_and_wrong_full_digest_fail_without_report(self):
-        for value in ('0x', '0x34 56', '0x123', '00', None, '0x' + '00' * 32):
+        for value in ('0x34 56', '0x123', '00', None):
             with self.subTest(value=value), patch.object(batch.deps, 'rpc', return_value=value):
-                self.assert_fails_closed('--live')
+                self.assertIn('runtime code response: invalid bytecode', self.assert_fails_closed('--live'))
+        for value in ('0x', '0x' + '00' * 32):
+            with self.subTest(value=value), patch.object(batch.deps, 'rpc', return_value=value):
+                self.assertIn('runtime comparison: deployed bytecode differs', self.assert_fails_closed('--live'))
 
     def test_live_rejects_wrong_replayed_runtime_digest(self):
         address = self.entries['USDC_impl']['address'].lower()
@@ -197,17 +201,25 @@ class RuntimeBatchTests(unittest.TestCase):
 
     def test_bad_anchor_before_or_after_read_fails_without_report(self):
         self.preflight.side_effect = batch.deps.Failure('private-credential')
-        self.assert_fails_closed('--live')
+        self.assertIn('live preflight: verification failed', self.assert_fails_closed('--live'))
         self.get_rpc.assert_not_called()
         self.preflight.side_effect = [None, batch.deps.Failure('private-credential')]
-        self.assert_fails_closed('--live')
+        self.assertIn('live postflight: verification failed', self.assert_fails_closed('--live'))
         self.assertEqual(self.get_rpc.call_count, 32)
 
     def test_rpc_failure_diagnostics_omit_remote_text(self):
         for error in (batch.deps.Failure('private-credential'), RecursionError('private-credential')):
             with self.subTest(error=type(error).__name__):
                 self.get_rpc.side_effect = error
-                self.assert_fails_closed('--live')
+                self.assertIn('runtime code request: verification failed', self.assert_fails_closed('--live'))
+
+    def test_live_diagnostics_expose_only_fixed_rpc_categories(self):
+        error = batch.deps.RpcFailure('private-credential', batch.deps.RpcDiagnostic.RATE_LIMIT)
+        self.preflight.side_effect = error
+        self.assertIn('live preflight: HTTP rate limit', self.assert_fails_closed('--live'))
+        self.preflight.side_effect = None
+        self.get_rpc.side_effect = error
+        self.assertIn('runtime code request: HTTP rate limit', self.assert_fails_closed('--live'))
 
     def test_rejects_missing_duplicate_and_mislabeled_replay_results(self):
         original = self.creation_result
@@ -272,7 +284,7 @@ class RuntimeBatchTests(unittest.TestCase):
                 original = mocked.side_effect
                 mocked.side_effect = owner.Failure('private-credential')
                 try:
-                    self.assert_fails_closed()
+                    self.assertIn('offline replay: incomplete or inconsistent evidence', self.assert_fails_closed())
                 finally:
                     mocked.side_effect = original
 

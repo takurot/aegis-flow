@@ -40,6 +40,8 @@ python3 -B scripts/verify-runtime-batch.py --live > /tmp/aegis-runtime-batch-liv
 
 GitHub の `CI` は PR と `main` への push でオフライン検証を実行する。`main` の `CI` を手動実行すると、リポジトリの `SENTINEL_RPC_URL` を使ってライブ照合も行う。両モードの完走時は `runtime-verification` アーティファクトに JSON を保存する。現状の完走コードは `2` で、25件の全バイト再現は保留。
 
+失敗時は `Run fixed-block runtime verification` ステップの標準エラー出力に診断を記録する。RPC の設定、オフライン再生、ライブ照合前後の固定ブロック確認、コード取得、応答形式、バイト比較を区別する。通信エラーは、HTTP 認証・認可、レート制限、上流障害、その他の HTTP 拒否、通信失敗の固定カテゴリで表示する。ログには RPC URL、認証情報、外部応答本文を出力しない。
+
 ## 保存報告の更新
 
 台帳は6本のトップレベル保存報告（依存対象、creation、Configurator、USDC V2.2、旧 Sourcify、旧 Source API）を、[`REPORT_SHA256`](../scripts/runtime-evidence-ledger.py) で固定する。解析する前に同じ raw bytes を照合するため、書式だけの変更も拒否する。これはレビュー済みスナップショットへの一致確認であり、署名・取得元認証・再生の代替ではない。報告と固定値の双方を変更できる場合の真正性も保証しない。
