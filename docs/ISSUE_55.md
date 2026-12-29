@@ -20,6 +20,20 @@ Completed comparisons from `scripts/verify-source-runtime.py` and `scripts/verif
 
 On 2026-12-29, [`canonical-weth` npm versions](https://www.npmjs.com/package/canonical-weth?activeTab=versions) `1.0.0` and `1.1.0` contained no `WETH9.json`. Versions `1.2.0`, `1.3.0`, `1.3.1`, and `1.4.0` contained `package/build/contracts/WETH9.json`. In all four, `deployedBytecode` differed from the saved WETH runtime. Sourcify still reports partial runtime matches for [WETH](https://sourcify.dev/server/v2/contract/1/0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2) and the [USDC proxy](https://sourcify.dev/server/v2/contract/1/0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48). The [upstream USDC artifact request](https://github.com/circlefin/stablecoin-evm/issues/691) had no reply at the time of the check.
 
+## Circle release compiler replay
+
+The [verified commit for Circle’s `v1.0.0` release](https://github.com/circlefin/stablecoin-evm/commit/19cb665ee89a419063adfa89baa9f568194417f2) pins Truffle `4.1.13` in its build specification. The release sources and the two Solidity dependencies pinned in its lockfile compile with solc `0.4.24+commit.e67f0147.Emscripten.clang`. The [captured input bundle](../forks/metadata-recovery/legacy/USDC-truffle-release-bundle.json) adds metadata to the compiler output selection. Replaying that input with the independently pinned compiler yields the same bytecode as the Truffle build. Decode `evm.bytecode.object` and `evm.deployedBytecode.object` from hex and compare their SHA-256 digests with `comparison.creation_without_constructor_arguments.compiled.sha256_raw_bytes` and `comparison.runtime.compiled.sha256_raw_bytes` in the comparison record.
+
+The [comparison record](../forks/metadata-recovery/legacy/USDC-truffle-release-comparison.json) identifies the checked release and includes the original creation transaction input. The compiled runtime is 2,186 bytes, of which 2,143 bytes match before the legacy trailer. The generated Swarm digest begins `0dad7cab` and the deployed digest begins `a4a547cf`. The 2,857-byte compiled creation code also differs after excluding the 32 constructor bytes from the on-chain input. The captured absolute source keys represent the replay environment. The original deployment working directory and build artifact remain unverified.
+
+```sh
+python3 scripts/runtime-build-inputs.py replay \
+  forks/metadata-recovery/legacy/USDC-truffle-release-bundle.json \
+  --output /tmp/issue55-circle-release-output.json
+```
+
+The [EthVM WETH9 artifact](https://github.com/EthVM/evm-source-verification/blob/4e71ea09e5d4809e6686f75a064d3ce1adc90a4a/contracts/1/0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2/metadata.json) records solc `0.4.18`. Its 3,124-byte runtime matches before the trailer and has a different `bzzr0` digest. The comparison record pins the raw EthVM artifact digest under `related_weth_archive_candidate`. This candidate leaves the original WETH9 build unidentified.
+
 ## Six-stage status
 
 | Stage | Issue #55 status | Evidence change status |
