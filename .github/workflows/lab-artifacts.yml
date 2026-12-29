@@ -27,4 +27,4 @@ jobs:
         run: >-
           node --test --experimental-test-coverage
           --test-coverage-include='schemas/*.mjs' --test-coverage-lines=80
-          tests/lab-artifacts.test.mjs
+          tests/lab-artifact*.test.mjs

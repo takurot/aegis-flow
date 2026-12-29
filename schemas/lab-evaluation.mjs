@@ -135,9 +135,12 @@ export function readEvaluationReport(report, expectedStatus, provenance) {
   requireLab((replay.status === report.status || (report.status === 'failed' && internalReady))
     && (replay.data_sha256 === provenance.data_sha256 || (!internalReady && replay.data_sha256 === '')), 'inconsistent replay metadata')
   requireLab(textList(replay.assumptions) && replay.assumptions.length > 0, 'invalid replay assumptions')
+  if (internalReady || report.status === 'hold') {
+    requireLab(report.provenance.scenario?.manifest?.data_sha256 === provenance.data_sha256,
+      'embedded manifest data digest differs from evaluation')
+  }
   if (internalReady) {
-    requireLab(replay.reason === null && report.provenance.scenario !== undefined,
-      'ready replay must include scenario provenance and have no failure reason')
+    requireLab(replay.reason === null, 'ready replay must have no failure reason')
     validateReadyRuns(replay, report.provenance)
   } else {
     requireLab(text(replay.reason) && replay.reason === report.reason && replay.baseline === null && replay.protected === null,
@@ -156,7 +159,8 @@ export function readEvaluationReport(report, expectedStatus, provenance) {
   return report
 }
 
-export function evaluationComparison({ metrics, replay, provenance }) {
+export function evaluationComparison({ status, metrics, replay, provenance }) {
+  if (status !== 'ready') return null
   const { baseline, protected: protectedRun } = replay
   const { scenario } = provenance
   return {
@@ -170,11 +174,23 @@ export function evaluationComparison({ metrics, replay, provenance }) {
   }
 }
 
+// Unicode scalar order is also the UTF-8 byte order used by serde_json.
+function compareJsonKeys(left, right) {
+  const rightPoints = right[Symbol.iterator]()
+  for (const point of left) {
+    const other = rightPoints.next()
+    if (other.done) return 1
+    const difference = point.codePointAt(0) - other.value.codePointAt(0)
+    if (difference !== 0) return difference
+  }
+  return rightPoints.next().done ? 0 : -1
+}
+
 // The Rust CLI hashes serde_json's key-sorted, compact scenario value.
 function canonicalJson(value) {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`
   if (value !== null && typeof value === 'object') {
-    return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(',')}}`
+    return `{${Object.keys(value).sort(compareJsonKeys).map(key => `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(',')}}`
   }
   return JSON.stringify(value)
 }

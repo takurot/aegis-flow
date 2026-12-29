@@ -141,7 +141,7 @@ export async function verifyLabEvaluation(bytes, descriptor) {
   return {
     status,
     reason: report.reason,
-    comparison: status === 'ready' ? evaluationComparison(report) : null,
+    comparison: evaluationComparison(report),
     downloadBytes: approved ? original : null,
   }
 }

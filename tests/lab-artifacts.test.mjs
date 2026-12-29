@@ -30,10 +30,14 @@ function replaceEvaluation(descriptor, bytes) {
   }
 }
 
-function bindReport(report, { changedScenario = false, status = report.status } = {}) {
+function bindReport(report, { changedScenario = false, changedCheckpoint = false, status = report.status } = {}) {
   const descriptor = read(readyBytes)
   descriptor.result.status = status
-  if (changedScenario) {
+  if (changedCheckpoint) {
+    const scenario = report.provenance.scenario
+    scenario.manifest.initial_state_sha256 = sha256(scenarioBytes(scenario.initial_state))
+  }
+  if (changedScenario || changedCheckpoint) {
     const configurationHash = sha256(scenarioBytes(report.provenance.scenario))
     report.provenance.configuration_sha256 = configurationHash
     descriptor.result.provenance.configuration_sha256 = configurationHash
@@ -211,16 +215,31 @@ test('two accepted copies of the same borrow must have the same valuation', asyn
 })
 
 test('same-block accepted borrowing cannot have two valuations', async () => {
-  const report = read(rawEvaluation)
-  for (const run of [report.replay.baseline, report.replay.protected]) {
-    const previous = run.outcomes[1]
-    run.outcomes[2] = { ...previous, transaction_index: previous.transaction_index + 1,
-      accepted: true, reason: null, borrowed_usd_8: '1' }
+  for (const crossMarket of [false, true]) {
+    const report = read(rawEvaluation)
+    const runs = [report.replay.baseline, report.replay.protected]
+    const scenario = report.provenance.scenario
+    if (crossMarket) {
+      function addMarket(snapshot) {
+        const existing = snapshot.markets[0]
+        snapshot.markets.push({ ...existing, market: 'other-pool',
+          settings: existing.settings.map(setting => ({ ...setting, market: 'other-pool' })) })
+      }
+      addMarket(scenario.initial_state)
+      for (const run of runs) addMarket(run.checkpoint)
+      scenario.settings.push({ ...scenario.settings[0], market: 'other-pool' })
+      scenario.interest_indices.push(...scenario.interest_indices.map(row => ({ ...row, market: 'other-pool' })))
+    }
+    for (const run of runs) {
+      const previous = run.outcomes[1]
+      run.outcomes[2] = { ...previous, transaction_index: previous.transaction_index + 1,
+        market: crossMarket ? 'other-pool' : previous.market, accepted: true, reason: null, borrowed_usd_8: '1' }
+    }
+    report.metrics.attack_borrowed_usd_8 = { baseline: '5000000001', protected: '1' }
+    report.metrics.attack_prevention = { ...report.metrics.attack_prevention, numerator: '5000000000', denominator: '5000000001' }
+    const { bytes, descriptor } = bindReport(report, { changedCheckpoint: crossMarket })
+    await assert.rejects(verifyLabEvaluation(bytes, descriptor), /valuation/u)
   }
-  report.metrics.attack_borrowed_usd_8 = { baseline: '5000000001', protected: '1' }
-  report.metrics.attack_prevention = { ...report.metrics.attack_prevention, numerator: '5000000000', denominator: '5000000001' }
-  const { bytes, descriptor } = bindReport(report)
-  await assert.rejects(verifyLabEvaluation(bytes, descriptor), /valuation/u)
 })
 
 test('normal-friction availability and counts follow paired attempts and the observation horizon', async () => {
@@ -352,6 +371,71 @@ test('ready inputs bind complete index history, market settings, and originating
     edit(report.provenance.scenario)
     const { bytes, descriptor } = bindReport(report, { changedScenario: true })
     await assert.rejects(verifyLabEvaluation(bytes, descriptor), expected)
+  }
+})
+
+test('ready initial checkpoints need complete prices and valid fixed-limiter state', async () => {
+  const cases = [
+    [/checkpoint price/u, market => { market.prices = [] }],
+    [/checkpoint price/u, market => { market.prices.push({ ...market.prices[0] }) }],
+    [/checkpoint price/u, market => { market.prices[0].asset = 'unconfigured-asset' }],
+    [/checkpoint price/u, market => { market.prices[0].block += 1 }],
+    [/checkpoint price/u, market => { market.prices[0].usd_8 = 0 }],
+    [/fixed limiter/u, market => { delete market.limiter.used_usd_8 }],
+    [/fixed limiter/u, market => { market.limiter.used_usd_8 = 1 }],
+    [/fixed limiter/u, market => { market.limiter.used_usd_8 = '3000000001' }],
+    [/fixed limiter/u, market => { market.limiter.epoch_start = 100 }],
+  ]
+  for (const [expected, edit] of cases) {
+    const report = read(rawEvaluation)
+    edit(report.provenance.scenario.initial_state.markets[0])
+    const { bytes, descriptor } = bindReport(report, { changedCheckpoint: true })
+    await assert.rejects(verifyLabEvaluation(bytes, descriptor), expected)
+  }
+})
+
+test('ready snapshots enforce lot, claim, debt and fixed-market constraints', async () => {
+  const lot = { id: 'opening-lot', asset: 'example-usdt', amount: '10', supplied_at: 80, matures_at: 100, claims: [] }
+  const position = { user: 'unrelated-user', market: 'example-pool', lots: [], debts: [] }
+  const claim = { id: 'retained-claim', amount: '1', evidence: ['synthetic opening state'] }
+  const basis = '2000000000000000000000000000'
+  const debt = { asset: 'example-usdt', amount: '2', as_of: 90, interest_index: basis,
+    shares: { numerator: '1', denominator: '1000000000000000000000000000' } }
+  const cases = [
+    [/claim-bearing.*withdraw/u, snapshot => { snapshot.positions.push({ ...position, lots: [{ ...lot, claims: [claim] }] }) }],
+    [/checkpoint lot/u, snapshot => { snapshot.positions.push({ ...position, lots: [{ ...lot, amount: 10 }] }) }],
+    [/claim.*amount/u, snapshot => {
+      snapshot.positions.push({ ...position, lots: [{ ...lot, claims: [{ ...claim, amount: '11' }] }] })
+    }],
+    [/checkpoint debt/u, snapshot => {
+      const noShares = { ...debt }
+      delete noShares.shares
+      snapshot.positions.push({ ...position, debts: [noShares] })
+    }],
+    [/interest index.*checkpoint/u, snapshot => { snapshot.positions.push({ ...position, debts: [debt] }) }],
+    [/user limit/u, snapshot => {
+      snapshot.user_limits.push({ user: position.user, market: position.market, capacity_usd_8: '5', work: '0', last_update: 90 })
+    }],
+  ]
+  for (const [expected, edit] of cases) {
+    const report = read(rawEvaluation)
+    edit(report.provenance.scenario.initial_state)
+    const { bytes, descriptor } = bindReport(report, { changedCheckpoint: true })
+    await assert.rejects(verifyLabEvaluation(bytes, descriptor), expected)
+  }
+})
+
+test('approved reports cannot download malformed final checkpoint quantities', async () => {
+  for (const edit of [
+    debt => { debt.amount = 40000000 },
+    debt => { debt.shares.denominator = 'not-an-integer' },
+  ]) {
+    const report = read(rawEvaluation)
+    edit(report.replay.baseline.checkpoint.positions[0].debts[0])
+    const { bytes, descriptor } = bindReport(report)
+    descriptor.publication.status = 'approved'
+    descriptor.publication.approval = { reference: 'docs/review.json', approved_at_unix: 42 }
+    await assert.rejects(verifyLabEvaluation(bytes, descriptor), /checkpoint debt/u)
   }
 })
 

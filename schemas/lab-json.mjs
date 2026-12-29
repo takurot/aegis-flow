@@ -76,16 +76,18 @@ class JsonReader {
     requireLab(token !== undefined && token.length <= MAX_STRING * 6 + 2, 'invalid JSON string token')
     const value = JSON.parse(token)
     requireLab(value.length <= MAX_STRING, 'JSON string size outside limits')
+    requireLab(!/[\uD800-\uDFFF]/u.test(value), 'JSON string contains invalid Unicode')
     return value
   }
 
   value(depth) {
-    requireLab(depth <= MAX_DEPTH, 'JSON nesting outside limits')
     this.space()
     const next = this.source[this.offset]
     if (next === '"') return this.readString()
-    if (next === '{') return this.object(depth)
-    if (next === '[') return this.array(depth)
+    if (next === '{' || next === '[') {
+      requireLab(depth < MAX_DEPTH, 'JSON nesting outside limits')
+      return next === '{' ? this.object(depth) : this.array(depth)
+    }
     for (const [keyword, value] of [['null', null], ['true', true], ['false', false]]) {
       if (this.source.startsWith(keyword, this.offset)) {
         this.offset += keyword.length
