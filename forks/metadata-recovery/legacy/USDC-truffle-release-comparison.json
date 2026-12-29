@@ -3,6 +3,11 @@
     "file": "USDC-truffle-release-bundle.json",
     "sha256_raw_bytes": "1956c0bbbb200a9e54fad02f42bfedbbe960027aeae4ae50098dc266c8dd7d35"
   },
+  "candidate_output_fields": {
+    "creation_without_constructor_arguments.compiled": "bytecode",
+    "origin": "Truffle output fields decoded from hex before hashing",
+    "runtime.compiled": "deployedBytecode"
+  },
   "comparison": {
     "creation_without_constructor_arguments": {
       "compiled": {
@@ -114,6 +119,12 @@
         "version": "4.1.13"
       }
     }
+  },
+  "related_weth_archive_candidate": {
+    "artifact_sha256_raw_bytes": "5288618374783f6b916b16e6af8dee351988103dd9275ede2cd0c268c9bd07d7",
+    "compiler": "v0.4.18+commit.9cf6e910",
+    "runtime_full_byte_equal": false,
+    "source_url": "https://raw.githubusercontent.com/EthVM/evm-source-verification/4e71ea09e5d4809e6686f75a064d3ce1adc90a4a/contracts/1/0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2/metadata.json"
   },
   "release": {
     "commit": "19cb665ee89a419063adfa89baa9f568194417f2",
