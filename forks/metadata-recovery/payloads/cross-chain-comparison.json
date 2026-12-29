@@ -1,0 +1,409 @@
+{
+  "avalanche_replays": [
+    {
+      "address": "0x1140CB7CAfAcC745771C2Ea31e7B5C653c5d0B80",
+      "chain_id": 43114,
+      "compiled_metadata_sha256_raw_bytes": "fb88c8f2f8e3076446cd782ea2ae81c661bc7382fdca62505cb60e11aa85afcc",
+      "compiled_reference": {
+        "kind": "ipfs",
+        "trailer_bytes": 53,
+        "value": "QmPqrwLtF1aSCSsdoJk2f7USLcBGU2xFf9MuGA4qMx3Gtp"
+      },
+      "compiler": "0.8.10+commit.fc410830",
+      "deployed_reference": {
+        "kind": "ipfs",
+        "trailer_bytes": 53,
+        "value": "QmNRkeSjuybfntB3kU2HGJ187i2FWZfS5rn1bdC6HLL61B"
+      },
+      "full_runtime_equal": false,
+      "source_url": "https://api.routescan.io/v2/network/mainnet/evm/43114/etherscan/api?module=contract&action=getsourcecode&address=0x1140CB7CAfAcC745771C2Ea31e7B5C653c5d0B80",
+      "standard_input_sha256_raw_bytes": "a7cfe182568572f6626e7de49a165b743493980c20bda8ee1c3d447cd55ef39b",
+      "target": "governance_proxy"
+    },
+    {
+      "address": "0x5e06b10B3b9c3E1c0996D2544A35B9839Be02922",
+      "chain_id": 43114,
+      "compiled_metadata_sha256_raw_bytes": "333ae154f7e5cef31f191f0e48c16a6de58b4b61e6f4ac19b51eec514df5c73f",
+      "compiled_reference": {
+        "kind": "ipfs",
+        "trailer_bytes": 53,
+        "value": "QmT7VE7R8oy9n7wbfHDgq8wdTahimKc2VzcprgyNrXFyGo"
+      },
+      "compiler": "0.8.19+commit.7dd6d404",
+      "deployed_reference": {
+        "kind": "ipfs",
+        "trailer_bytes": 53,
+        "value": "QmWpzXgE8u4TQHmN3ob2FUdUict4ozTCBAYqnkrmvx1y9F"
+      },
+      "full_runtime_equal": false,
+      "source_url": "https://api.routescan.io/v2/network/mainnet/evm/43114/etherscan/api?module=contract&action=getsourcecode&address=0x5e06b10B3b9c3E1c0996D2544A35B9839Be02922",
+      "standard_input_sha256_raw_bytes": "beec915f2786406dd9bacc1f81e7734bf4edb68aa59b99a4e16bdd7c5cf0131f",
+      "target": "governance_impl"
+    },
+    {
+      "address": "0x3C06dce358add17aAf230f2234bCCC4afd50d090",
+      "chain_id": 43114,
+      "compiled_metadata_sha256_raw_bytes": "361f0bdc75e30f0b949f6d1a67a7de7527926bf8437a7b2324ed26197a919c9d",
+      "compiled_reference": {
+        "kind": "ipfs",
+        "trailer_bytes": 53,
+        "value": "QmSEXL2dez5rMF1DtEFQTJjZzZt9RquazpwETMRGjzSp41"
+      },
+      "compiler": "0.8.19+commit.7dd6d404",
+      "deployed_reference": {
+        "kind": "ipfs",
+        "trailer_bytes": 53,
+        "value": "QmPyBHeMtRkSEHgdV7oSGbzwd7hLpkLkAmG5VjQkGfd6X2"
+      },
+      "full_runtime_equal": false,
+      "source_url": "https://api.routescan.io/v2/network/mainnet/evm/43114/etherscan/api?module=contract&action=getsourcecode&address=0x3C06dce358add17aAf230f2234bCCC4afd50d090",
+      "standard_input_sha256_raw_bytes": "2b47f4978dfb45cb97f3b1728308e71653eaf5c61d31bc3966ed61abbf16f3a3",
+      "target": "executor"
+    }
+  ],
+  "deployment_catalog_base_url": "https://raw.githubusercontent.com/aave-dao/aave-governance-v3/7afbf3134ba778da0418b3ce2e80668e17dd5a75/deployments/gov/mainnet/",
+  "deployment_catalog_commit": "7afbf3134ba778da0418b3ce2e80668e17dd5a75",
+  "ethereum_anchor": {
+    "block": 19000000,
+    "block_hash": "0xcf384012b91b081230cdf17a3f7dd370d8e67056058af6b272b3d54aa2714fac",
+    "chain_id": 1
+  },
+  "implementation_creation_observation": {
+    "address": "0x7222182cb9c5320587b5148bf03eee107ad64578",
+    "block": 18119740,
+    "block_hash": "0xd02f23629f9af4aaae3322c341907eb907a241a01e56464171a9d335dc799f18",
+    "candidate_full_creation_prefix_matches": false,
+    "candidate_prefix_bytes": 16185,
+    "chain_id": 1,
+    "creation_compiled_candidate_sha256": "7af2eba8dc5518450050ad955e4cc9a6c514dc537da0c5dde1f24739516740a1",
+    "creation_tx": "0x821bb6835c3616bdba494a874b0e498f23c0281911bb3a47c3adf0a62305cadc",
+    "deployer": "0xeaf6183bab3efd3bf856ac5c058431c8592394d6",
+    "diagnostic_only_comparison_diff_range_bytes": [
+      16142,
+      16173
+    ],
+    "raw_creation_sha256": "4ea3b01648c5035f1f10040a2cf61ee7d879c474f3079f09ec3d44668951395d",
+    "report": "onchain observations corroborated via two public API sources; no authenticated original compiler prefix",
+    "source_refs": {
+      "creation": "https://sourcify.dev/server/v2/contract/1/0x7222182cB9c5320587b5148BF03eeE107AD64578?fields=creationBytecode.onchainBytecode,creationBytecode.recompiledBytecode,creationBytecode.transformationValues,deployment",
+      "receipt": "https://api.routescan.io/v2/network/mainnet/evm/1/etherscan/api?module=proxy&action=eth_getTransactionReceipt&txhash=0x821bb6835c3616bdba494a874b0e498f23c0281911bb3a47c3adf0a62305cadc",
+      "tx": "https://ethereum-rpc.publicnode.com"
+    },
+    "tx_bytes": 16281
+  },
+  "rows": [
+    {
+      "address": "0x89644CA1bB8064760312AE4F03ea41b05dA3637C",
+      "chain_id": "42161",
+      "creationMatch": null,
+      "onchain_outer_trailer_matches_saved_eth": true,
+      "onchain_runtime_bytes": 2161,
+      "onchain_runtime_matches_saved_eth": true,
+      "recompiled_outer_trailer_matches_saved_eth": false,
+      "response_sha256": "e331904fa25158b272bd37bf05c2df893128203213e15fe68f16809f59956dbc",
+      "runtimeMatch": "match",
+      "source": "https://sourcify.dev/server/v2/contract/42161/0x89644CA1bB8064760312AE4F03ea41b05dA3637C?fields=runtimeBytecode.onchainBytecode,runtimeBytecode.recompiledBytecode,deployment,compilation",
+      "target": "governance_proxy"
+    },
+    {
+      "address": "0x1140CB7CAfAcC745771C2Ea31e7B5C653c5d0B80",
+      "chain_id": "43114",
+      "creationMatch": "match",
+      "onchain_outer_trailer_matches_saved_eth": true,
+      "onchain_runtime_bytes": 2161,
+      "onchain_runtime_matches_saved_eth": true,
+      "recompiled_outer_trailer_matches_saved_eth": false,
+      "response_sha256": "e79c0f39ab6542708d4ffdd900de09232d3a9b376c2eba93b89ccd50b58b196e",
+      "runtimeMatch": "match",
+      "source": "https://sourcify.dev/server/v2/contract/43114/0x1140CB7CAfAcC745771C2Ea31e7B5C653c5d0B80?fields=runtimeBytecode.onchainBytecode,runtimeBytecode.recompiledBytecode,deployment,compilation",
+      "target": "governance_proxy"
+    },
+    {
+      "address": "0x2DC219E716793fb4b21548C0f009Ba3Af753ab01",
+      "chain_id": "8453",
+      "creationMatch": "match",
+      "onchain_outer_trailer_matches_saved_eth": false,
+      "onchain_runtime_bytes": 2104,
+      "onchain_runtime_matches_saved_eth": false,
+      "recompiled_outer_trailer_matches_saved_eth": false,
+      "response_sha256": "82536b6ee2eb9482f0da3a20bc7b3a9be49e7bd24a2e03104445a097a0b2832c",
+      "runtimeMatch": "match",
+      "source": "https://sourcify.dev/server/v2/contract/8453/0x2DC219E716793fb4b21548C0f009Ba3Af753ab01?fields=runtimeBytecode.onchainBytecode,runtimeBytecode.recompiledBytecode,deployment,compilation",
+      "target": "governance_proxy"
+    },
+    {
+      "address": "0xE5EF2Dd06755A97e975f7E282f828224F2C3e627",
+      "chain_id": "56",
+      "creationMatch": null,
+      "onchain_outer_trailer_matches_saved_eth": false,
+      "onchain_runtime_bytes": 2081,
+      "onchain_runtime_matches_saved_eth": false,
+      "recompiled_outer_trailer_matches_saved_eth": false,
+      "response_sha256": "610d60f49fa85d246e900c2d9984f35eda3317aaeb8139e68f410b16e593e9a3",
+      "runtimeMatch": "match",
+      "source": "https://sourcify.dev/server/v2/contract/56/0xE5EF2Dd06755A97e975f7E282f828224F2C3e627?fields=runtimeBytecode.onchainBytecode,runtimeBytecode.recompiledBytecode,deployment,compilation",
+      "target": "governance_proxy"
+    },
+    {
+      "address": "0xdAbad81aF85554E9ae636395611C58F7eC1aAEc5",
+      "chain_id": "1",
+      "creationMatch": "match",
+      "onchain_outer_trailer_matches_saved_eth": true,
+      "onchain_runtime_bytes": 2161,
+      "onchain_runtime_matches_saved_eth": true,
+      "recompiled_outer_trailer_matches_saved_eth": false,
+      "response_sha256": "0e62af2e0db1c264c8537c22f21401f5cba27ac1b602c4e75c244abd7ff5e148",
+      "runtimeMatch": "match",
+      "source": "https://sourcify.dev/server/v2/contract/1/0xdAbad81aF85554E9ae636395611C58F7eC1aAEc5?fields=runtimeBytecode.onchainBytecode,runtimeBytecode.recompiledBytecode,deployment,compilation",
+      "target": "governance_proxy"
+    },
+    {
+      "address": "0x2233F8A66A728FBa6E1dC95570B25360D07D5524",
+      "chain_id": "1088",
+      "creationMatch": null,
+      "onchain_outer_trailer_matches_saved_eth": false,
+      "onchain_runtime_bytes": 2161,
+      "onchain_runtime_matches_saved_eth": false,
+      "recompiled_outer_trailer_matches_saved_eth": false,
+      "response_sha256": "58fbdf40521a2ba432ac55c50d8d0d97c05c71ffcb700c42b748fd2ac22c6d1d",
+      "runtimeMatch": "match",
+      "source": "https://sourcify.dev/server/v2/contract/1088/0x2233F8A66A728FBa6E1dC95570B25360D07D5524?fields=runtimeBytecode.onchainBytecode,runtimeBytecode.recompiledBytecode,deployment,compilation",
+      "target": "governance_proxy"
+    },
+    {
+      "address": "0x0E1a3Af1f9cC76A62eD31eDedca291E63632e7c4",
+      "chain_id": "10",
+      "creationMatch": "match",
+      "onchain_outer_trailer_matches_saved_eth": true,
+      "onchain_runtime_bytes": 2161,
+      "onchain_runtime_matches_saved_eth": true,
+      "recompiled_outer_trailer_matches_saved_eth": false,
+      "response_sha256": "dfdc9c415768a2f59d7d8de296606a4dbb528d4f927d65cb8eecab19e315339b",
+      "runtimeMatch": "match",
+      "source": "https://sourcify.dev/server/v2/contract/10/0x0E1a3Af1f9cC76A62eD31eDedca291E63632e7c4?fields=runtimeBytecode.onchainBytecode,runtimeBytecode.recompiledBytecode,deployment,compilation",
+      "target": "governance_proxy"
+    },
+    {
+      "address": "0x401B5D0294E23637c18fcc38b1Bca814CDa2637C",
+      "chain_id": "137",
+      "creationMatch": "match",
+      "onchain_outer_trailer_matches_saved_eth": true,
+      "onchain_runtime_bytes": 2161,
+      "onchain_runtime_matches_saved_eth": true,
+      "recompiled_outer_trailer_matches_saved_eth": false,
+      "response_sha256": "2bb7bdd8e40f81419e309351d7b49c9123e47c5f59ebc8e375e023a343d5e7f9",
+      "runtimeMatch": "match",
+      "source": "https://sourcify.dev/server/v2/contract/137/0x401B5D0294E23637c18fcc38b1Bca814CDa2637C?fields=runtimeBytecode.onchainBytecode,runtimeBytecode.recompiledBytecode,deployment,compilation",
+      "target": "governance_proxy"
+    },
+    {
+      "address": "0x118DFD5418890c0332042ab05173Db4A2C1d283c",
+      "chain_id": "42161",
+      "creationMatch": "match",
+      "onchain_outer_trailer_matches_saved_eth": true,
+      "onchain_runtime_bytes": 15245,
+      "onchain_runtime_matches_saved_eth": false,
+      "recompiled_outer_trailer_matches_saved_eth": false,
+      "response_sha256": "0b33a51c4887f5f2b5de0fb522cbdf2de83cb26e980eedd9b44eb3b713bfba73",
+      "runtimeMatch": "match",
+      "source": "https://sourcify.dev/server/v2/contract/42161/0x118DFD5418890c0332042ab05173Db4A2C1d283c?fields=runtimeBytecode.onchainBytecode,runtimeBytecode.recompiledBytecode,deployment,compilation",
+      "target": "governance_impl"
+    },
+    {
+      "address": "0x5e06b10B3b9c3E1c0996D2544A35B9839Be02922",
+      "chain_id": "43114",
+      "creationMatch": "match",
+      "onchain_outer_trailer_matches_saved_eth": true,
+      "onchain_runtime_bytes": 15245,
+      "onchain_runtime_matches_saved_eth": false,
+      "recompiled_outer_trailer_matches_saved_eth": false,
+      "response_sha256": "56946809ae77154cb80934b3108726e2697f57b54dd48ab433f7bfbf89372c05",
+      "runtimeMatch": "match",
+      "source": "https://sourcify.dev/server/v2/contract/43114/0x5e06b10B3b9c3E1c0996D2544A35B9839Be02922?fields=runtimeBytecode.onchainBytecode,runtimeBytecode.recompiledBytecode,deployment,compilation",
+      "target": "governance_impl"
+    },
+    {
+      "address": "0x319D156eA750b20D5370ef7b348B6fF1ab5D0256",
+      "chain_id": "8453",
+      "creationMatch": "match",
+      "onchain_outer_trailer_matches_saved_eth": true,
+      "onchain_runtime_bytes": 15245,
+      "onchain_runtime_matches_saved_eth": false,
+      "recompiled_outer_trailer_matches_saved_eth": false,
+      "response_sha256": "45dc4712b9b3dc80b4acd18fa9d3ee71e8edab24e45ea784d8dce96f75865bab",
+      "runtimeMatch": "match",
+      "source": "https://sourcify.dev/server/v2/contract/8453/0x319D156eA750b20D5370ef7b348B6fF1ab5D0256?fields=runtimeBytecode.onchainBytecode,runtimeBytecode.recompiledBytecode,deployment,compilation",
+      "target": "governance_impl"
+    },
+    {
+      "address": "0xbDfA4BdD705e02A2Da357ddd2e543ec654529940",
+      "chain_id": "56",
+      "creationMatch": "match",
+      "onchain_outer_trailer_matches_saved_eth": true,
+      "onchain_runtime_bytes": 15245,
+      "onchain_runtime_matches_saved_eth": false,
+      "recompiled_outer_trailer_matches_saved_eth": false,
+      "response_sha256": "b7758191339d94563a9a9dc4b7f86eb2adc521d3be76bf4c9ede0e7e85377d74",
+      "runtimeMatch": "match",
+      "source": "https://sourcify.dev/server/v2/contract/56/0xbDfA4BdD705e02A2Da357ddd2e543ec654529940?fields=runtimeBytecode.onchainBytecode,runtimeBytecode.recompiledBytecode,deployment,compilation",
+      "target": "governance_impl"
+    },
+    {
+      "address": "0x7222182cB9c5320587b5148BF03eeE107AD64578",
+      "chain_id": "1",
+      "creationMatch": "match",
+      "onchain_outer_trailer_matches_saved_eth": true,
+      "onchain_runtime_bytes": 15245,
+      "onchain_runtime_matches_saved_eth": true,
+      "recompiled_outer_trailer_matches_saved_eth": false,
+      "response_sha256": "9517fe82acb69b32493e38376c16e2985343928375bbf3b2d6e7f082bfc8ac39",
+      "runtimeMatch": "match",
+      "source": "https://sourcify.dev/server/v2/contract/1/0x7222182cB9c5320587b5148BF03eeE107AD64578?fields=runtimeBytecode.onchainBytecode,runtimeBytecode.recompiledBytecode,deployment,compilation",
+      "target": "governance_impl"
+    },
+    {
+      "address": "0x986FDCA06d10Baaf923fc032186F0B6AaEb04C42",
+      "chain_id": "1088",
+      "creationMatch": "match",
+      "onchain_outer_trailer_matches_saved_eth": true,
+      "onchain_runtime_bytes": 15245,
+      "onchain_runtime_matches_saved_eth": false,
+      "recompiled_outer_trailer_matches_saved_eth": false,
+      "response_sha256": "ca4b133546418813e2819ed60594d286d4165ef666ad9b4c0c4ff799f745ac93",
+      "runtimeMatch": "match",
+      "source": "https://sourcify.dev/server/v2/contract/1088/0x986FDCA06d10Baaf923fc032186F0B6AaEb04C42?fields=runtimeBytecode.onchainBytecode,runtimeBytecode.recompiledBytecode,deployment,compilation",
+      "target": "governance_impl"
+    },
+    {
+      "address": "0xFF1137243698CaA18EE364Cc966CF0e02A4e6327",
+      "chain_id": "10",
+      "creationMatch": "match",
+      "onchain_outer_trailer_matches_saved_eth": true,
+      "onchain_runtime_bytes": 15245,
+      "onchain_runtime_matches_saved_eth": false,
+      "recompiled_outer_trailer_matches_saved_eth": false,
+      "response_sha256": "c4d9967e79ac670151684c5a2c09c07133a40d9f76a2b374089a4e4925eac2d9",
+      "runtimeMatch": "match",
+      "source": "https://sourcify.dev/server/v2/contract/10/0xFF1137243698CaA18EE364Cc966CF0e02A4e6327?fields=runtimeBytecode.onchainBytecode,runtimeBytecode.recompiledBytecode,deployment,compilation",
+      "target": "governance_impl"
+    },
+    {
+      "address": "0xb962dCD6d9F0bFB4Cb2936C6C5E5c7C3f0D3c778",
+      "chain_id": "137",
+      "creationMatch": "match",
+      "onchain_outer_trailer_matches_saved_eth": true,
+      "onchain_runtime_bytes": 15245,
+      "onchain_runtime_matches_saved_eth": false,
+      "recompiled_outer_trailer_matches_saved_eth": false,
+      "response_sha256": "5db0ab1a7b587dc68c6b1266d34e3be46f5db2f922bfc57f3ce70dce2bc6fcbb",
+      "runtimeMatch": "match",
+      "source": "https://sourcify.dev/server/v2/contract/137/0xb962dCD6d9F0bFB4Cb2936C6C5E5c7C3f0D3c778?fields=runtimeBytecode.onchainBytecode,runtimeBytecode.recompiledBytecode,deployment,compilation",
+      "target": "governance_impl"
+    },
+    {
+      "address": "0xFF1137243698CaA18EE364Cc966CF0e02A4e6327",
+      "chain_id": "42161",
+      "creationMatch": "match",
+      "onchain_outer_trailer_matches_saved_eth": true,
+      "onchain_runtime_bytes": 1808,
+      "onchain_runtime_matches_saved_eth": true,
+      "recompiled_outer_trailer_matches_saved_eth": false,
+      "response_sha256": "1d523974bb6c533ebf00899587581482adce69d8839dfcaa3d43b54b9efbbdc4",
+      "runtimeMatch": "match",
+      "source": "https://sourcify.dev/server/v2/contract/42161/0xFF1137243698CaA18EE364Cc966CF0e02A4e6327?fields=runtimeBytecode.onchainBytecode,runtimeBytecode.recompiledBytecode,deployment,compilation",
+      "target": "executor"
+    },
+    {
+      "address": "0x3C06dce358add17aAf230f2234bCCC4afd50d090",
+      "chain_id": "43114",
+      "creationMatch": "match",
+      "onchain_outer_trailer_matches_saved_eth": true,
+      "onchain_runtime_bytes": 1808,
+      "onchain_runtime_matches_saved_eth": true,
+      "recompiled_outer_trailer_matches_saved_eth": false,
+      "response_sha256": "f84cd32c72ae6e9b03d4f2739a180fabef2f516d366258d4b33742f47ad2ceb5",
+      "runtimeMatch": "match",
+      "source": "https://sourcify.dev/server/v2/contract/43114/0x3C06dce358add17aAf230f2234bCCC4afd50d090?fields=runtimeBytecode.onchainBytecode,runtimeBytecode.recompiledBytecode,deployment,compilation",
+      "target": "executor"
+    },
+    {
+      "address": "0x9390B1735def18560c509E2d0bc090E9d6BA257a",
+      "chain_id": "8453",
+      "creationMatch": "match",
+      "onchain_outer_trailer_matches_saved_eth": true,
+      "onchain_runtime_bytes": 1808,
+      "onchain_runtime_matches_saved_eth": true,
+      "recompiled_outer_trailer_matches_saved_eth": false,
+      "response_sha256": "c31eb56d00fc00c1f0f93e9458f4e0dc58622406c5f9d2eb90e3ae3cad02b0fe",
+      "runtimeMatch": "match",
+      "source": "https://sourcify.dev/server/v2/contract/8453/0x9390B1735def18560c509E2d0bc090E9d6BA257a?fields=runtimeBytecode.onchainBytecode,runtimeBytecode.recompiledBytecode,deployment,compilation",
+      "target": "executor"
+    },
+    {
+      "address": "0x9390B1735def18560c509E2d0bc090E9d6BA257a",
+      "chain_id": "56",
+      "creationMatch": "match",
+      "onchain_outer_trailer_matches_saved_eth": true,
+      "onchain_runtime_bytes": 1808,
+      "onchain_runtime_matches_saved_eth": true,
+      "recompiled_outer_trailer_matches_saved_eth": false,
+      "response_sha256": "06cb46d30af667a2c9613e2d838f5512f404b743f0a7a353af0688ca33e5698c",
+      "runtimeMatch": "match",
+      "source": "https://sourcify.dev/server/v2/contract/56/0x9390B1735def18560c509E2d0bc090E9d6BA257a?fields=runtimeBytecode.onchainBytecode,runtimeBytecode.recompiledBytecode,deployment,compilation",
+      "target": "executor"
+    },
+    {
+      "address": "0x5300A1a15135EA4dc7aD5a167152C01EFc9b192A",
+      "chain_id": "1",
+      "creationMatch": "match",
+      "onchain_outer_trailer_matches_saved_eth": true,
+      "onchain_runtime_bytes": 1808,
+      "onchain_runtime_matches_saved_eth": true,
+      "recompiled_outer_trailer_matches_saved_eth": false,
+      "response_sha256": "dd85005b7f62d2a67a526637f468f9006d452174da2f8742f247ed78fc18b314",
+      "runtimeMatch": "match",
+      "source": "https://sourcify.dev/server/v2/contract/1/0x5300A1a15135EA4dc7aD5a167152C01EFc9b192A?fields=runtimeBytecode.onchainBytecode,runtimeBytecode.recompiledBytecode,deployment,compilation",
+      "target": "executor"
+    },
+    {
+      "address": "0x6fD45D32375d5aDB8D76275A3932c740F03a8718",
+      "chain_id": "1088",
+      "creationMatch": "match",
+      "onchain_outer_trailer_matches_saved_eth": true,
+      "onchain_runtime_bytes": 1808,
+      "onchain_runtime_matches_saved_eth": true,
+      "recompiled_outer_trailer_matches_saved_eth": false,
+      "response_sha256": "edbedd3f85fb007a7e54bbea4a4e6b31f43d2b70d05034abae2dacc0ebc3bfbd",
+      "runtimeMatch": "match",
+      "source": "https://sourcify.dev/server/v2/contract/1088/0x6fD45D32375d5aDB8D76275A3932c740F03a8718?fields=runtimeBytecode.onchainBytecode,runtimeBytecode.recompiledBytecode,deployment,compilation",
+      "target": "executor"
+    },
+    {
+      "address": "0x746c675dAB49Bcd5BB9Dc85161f2d7Eb435009bf",
+      "chain_id": "10",
+      "creationMatch": "match",
+      "onchain_outer_trailer_matches_saved_eth": true,
+      "onchain_runtime_bytes": 1808,
+      "onchain_runtime_matches_saved_eth": true,
+      "recompiled_outer_trailer_matches_saved_eth": false,
+      "response_sha256": "79857a1155ea9c78d35d7e9dcc85fdace20e23f7c97919204984c1de9936e3c9",
+      "runtimeMatch": "match",
+      "source": "https://sourcify.dev/server/v2/contract/10/0x746c675dAB49Bcd5BB9Dc85161f2d7Eb435009bf?fields=runtimeBytecode.onchainBytecode,runtimeBytecode.recompiledBytecode,deployment,compilation",
+      "target": "executor"
+    },
+    {
+      "address": "0xDf7d0e6454DB638881302729F5ba99936EaAB233",
+      "chain_id": "137",
+      "creationMatch": "match",
+      "onchain_outer_trailer_matches_saved_eth": true,
+      "onchain_runtime_bytes": 1808,
+      "onchain_runtime_matches_saved_eth": true,
+      "recompiled_outer_trailer_matches_saved_eth": false,
+      "response_sha256": "6da79836b0159700b705df18ebb87bd91dbdeaeb79a472729afd236b1c135e8a",
+      "runtimeMatch": "match",
+      "source": "https://sourcify.dev/server/v2/contract/137/0xDf7d0e6454DB638881302729F5ba99936EaAB233?fields=runtimeBytecode.onchainBytecode,runtimeBytecode.recompiledBytecode,deployment,compilation",
+      "target": "executor"
+    }
+  ],
+  "scope": "official historical deployment addresses and Sourcify comparison observations; no original deployment compiler inputs recovered"
+}
