@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from textwrap import dedent
 import unittest
 from unittest.mock import call, patch
 
@@ -188,6 +189,12 @@ class RuntimeBatchTests(unittest.TestCase):
             with self.subTest(value=value), patch.object(batch.deps, 'rpc', return_value=value):
                 self.assert_fails_closed('--live')
 
+    def test_live_rejects_wrong_replayed_runtime_digest(self):
+        address = self.entries['USDC_impl']['address'].lower()
+        self.addresses[address] = bytes(len(self.addresses[address]))
+        self.assert_fails_closed('--live')
+        self.assertIn(address, [call.args[2][0].lower() for call in self.get_rpc.call_args_list])
+
     def test_bad_anchor_before_or_after_read_fails_without_report(self):
         self.preflight.side_effect = batch.deps.Failure('private-credential')
         self.assert_fails_closed('--live')
@@ -288,6 +295,28 @@ class RuntimeBatchCLITests(unittest.TestCase):
         self.assertEqual(help_text.returncode, 0)
         self.assertIn('--rpc-env', help_text.stdout)
         self.assertEqual(help_text.stderr, '')
+
+    @unittest.skipUnless(shutil.which('bash'), 'The GitHub Actions selector uses Bash')
+    def test_ci_live_mode_only_on_manual_dispatch_to_exact_main(self):
+        workflow = (ROOT / '.github/workflows/ci.yml').read_text()
+        step = workflow.split('      - name: Select runtime verification mode\n', 1)[1]
+        block = step.split('      - name: Run fixed-block runtime verification\n', 1)[0]
+        selector = dedent(block.split('        run: |\n', 1)[1])
+        cases = (
+            ('workflow_dispatch', 'refs/heads/main', 'true'),
+            ('workflow_dispatch', 'refs/heads/Main', 'false'),
+            ('workflow_dispatch', 'refs/tags/main', 'false'),
+            ('push', 'refs/heads/main', 'false'),
+            ('pull_request', 'refs/pull/99/merge', 'false'),
+        )
+        with TemporaryDirectory() as folder:
+            output = Path(folder) / 'output'
+            for event, ref, expected in cases:
+                with self.subTest(event=event, ref=ref):
+                    output.write_text('')
+                    env = {**os.environ, 'GITHUB_EVENT_NAME': event, 'GITHUB_REF': ref, 'GITHUB_OUTPUT': str(output)}
+                    subprocess.run(['bash', '-e', '-c', selector], env=env, check=True, timeout=10)
+                    self.assertEqual(output.read_text(), f'live={expected}\n')
 
     def test_missing_or_malformed_compiler_pins_fail_without_traceback(self):
         with TemporaryDirectory(prefix='runtime-batch-private-credential-') as folder:
