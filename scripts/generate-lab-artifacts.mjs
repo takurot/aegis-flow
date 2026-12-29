@@ -14,13 +14,26 @@ const REPLAY_DATA = 'crates/aegis-sim/examples/replay-data.json'
 const HOLD_PLAN = 'schemas/fixtures/synthetic-hold-plan.json'
 const encode = value => Buffer.from(`${JSON.stringify(value, null, 2)}\n`)
 
+function cliFailureDetail({ stdout, stderr }) {
+  let reason
+  try {
+    const report = JSON.parse(stdout)
+    reason = report?.reason ?? (Array.isArray(report?.reasons) ? report.reasons[0] : null)
+  } catch {
+    // Cargo failures need not produce a JSON report.
+  }
+  const message = typeof reason === 'string' ? reason : stderr.toString('utf8')
+  return message.replace(/\s+/gu, ' ').slice(0, 240).trim()
+}
+
 function runCli(args, expectedExit) {
   const child = spawnSync('cargo', ['run', '--quiet', '--locked', '-p', 'aegis-sim', '--', ...args], {
     cwd: ROOT, maxBuffer: MAX_EVALUATION_BYTES, timeout: 180_000,
   })
   if (child.error) throw child.error
   if (child.status !== expectedExit) {
-    throw new Error(`Synthetic fixture CLI exited ${child.status} (expected ${expectedExit}): ${child.stderr}`)
+    const detail = cliFailureDetail(child)
+    throw new Error(`Synthetic fixture CLI ${args[0]} exited ${child.status} (expected ${expectedExit})${detail ? `: ${detail}` : ''}`)
   }
   return child.stdout
 }
@@ -79,6 +92,7 @@ async function holdArtifact() {
     assert.equal(row.denominator, null)
   }
   const { id, kind, chain_id, market, period, assumptions } = hold.candidate
+  assert.equal(id, 'synthetic-hold')
   assert.equal(kind, 'synthetic')
   const plan = await source('Synthetic HOLD backtest plan', HOLD_PLAN)
   assert.equal(provenance.plan_sha256, plan.sha256)

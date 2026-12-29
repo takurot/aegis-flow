@@ -4,11 +4,13 @@ import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 
 import {
+  MAX_DESCRIPTOR_BYTES,
   MAX_EVALUATION_BYTES,
   isPublishableLabArtifact,
   parseLabDescriptor,
   verifyLabEvaluation,
 } from '../schemas/lab-artifacts.mjs'
+import { scenarioBytes } from '../schemas/lab-evaluation.mjs'
 
 const fixtures = new URL('../schemas/fixtures/lab/', import.meta.url)
 const readyBytes = await readFile(new URL('synthetic-demo-v1.json', fixtures))
@@ -28,6 +30,18 @@ function replaceEvaluation(descriptor, bytes) {
   }
 }
 
+function bindReport(report, { changedScenario = false, status = report.status } = {}) {
+  const descriptor = read(readyBytes)
+  descriptor.result.status = status
+  if (changedScenario) {
+    const configurationHash = sha256(scenarioBytes(report.provenance.scenario))
+    report.provenance.configuration_sha256 = configurationHash
+    descriptor.result.provenance.configuration_sha256 = configurationHash
+  }
+  const bytes = encode(report)
+  return { bytes, descriptor: replaceEvaluation(descriptor, bytes) }
+}
+
 test('the candidate report binds original ready CLI bytes and exact comparison', async () => {
   const descriptor = parseLabDescriptor(readyBytes)
   const validated = await verifyLabEvaluation(rawEvaluation, descriptor)
@@ -44,6 +58,8 @@ test('the candidate report binds original ready CLI bytes and exact comparison',
     assert.equal(validated.comparison.metrics[name].denominator, '0')
   }
   assert.equal(validated.comparison.replay.baseline.outcomes.length, 4)
+  assert.deepEqual(Object.keys(validated.comparison.replay.baseline.checkpoint), ['block', 'block_hash', 'timestamp'])
+  assert.deepEqual(Object.keys(validated.comparison.provenance.scenario.initial_state), ['block', 'block_hash', 'timestamp'])
   assert.equal(validated.downloadBytes, null)
 })
 
@@ -63,7 +79,7 @@ test('unknown versions, duplicate keys, corrupt UTF-8, and oversized descriptors
   const duplicate = readyBytes.toString().replace('"schema_version": 1,', '"schema_version": 2, "schema_version": 1,')
   assert.throws(() => parseLabDescriptor(Buffer.from(duplicate)), /duplicate/u)
   assert.throws(() => parseLabDescriptor(Buffer.from([0x22, 0xc0, 0x22])), /UTF-8/u)
-  assert.throws(() => parseLabDescriptor(Buffer.alloc(MAX_EVALUATION_BYTES + 1)), /size/u)
+  assert.throws(() => parseLabDescriptor(Buffer.alloc(MAX_DESCRIPTOR_BYTES + 1)), /size/u)
   assert.throws(() => parseLabDescriptor(Buffer.from('{')), /JSON/u)
   assert.throws(() => parseLabDescriptor(encode({ ...descriptor, extra: true })), /fields/u)
 })
@@ -136,16 +152,117 @@ test('a candidate cannot pair different operations or change the bound scenario'
   await assert.rejects(verifyLabEvaluation(digestBytes, replaceEvaluation(descriptor, digestBytes)), /configuration hash/u)
 })
 
-test('safe integer tokens are exact and oversized and rounded numeric tokens are rejected', async () => {
+test('a digest changed while verification is pending cannot authorize other input bytes', async () => {
   const descriptor = read(readyBytes)
-  const expected = rawEvaluation.toString().replace(/"(end_timestamp|timestamp)": 110/gu, '"$1": 9007199254740991')
-  assert.notEqual(expected, rawEvaluation.toString())
-  const safe = Buffer.from(expected)
-  const result = await verifyLabEvaluation(safe, replaceEvaluation(descriptor, safe))
-  assert.equal(result.comparison.metrics.observation.end_timestamp, Number.MAX_SAFE_INTEGER)
+  const changed = Buffer.from(rawEvaluation)
+  changed[changed.length - 1] = 32
+  const pending = verifyLabEvaluation(changed, descriptor)
+  descriptor.result.artifact.sha256 = sha256(changed)
+  await assert.rejects(pending, /hash/u)
+})
+
+test('attack borrowing metrics must match the validated rows', async () => {
+  const report = read(rawEvaluation)
+  report.metrics.attack_borrowed_usd_8.protected = '5000000000'
+  report.metrics.attack_prevention.numerator = '0'
+  const { bytes, descriptor } = bindReport(report)
+  await assert.rejects(verifyLabEvaluation(bytes, descriptor), /replay.*borrow/u)
+})
+
+test('no ready comparison for empty, impossible or inconsistent operations', async () => {
+  const pairs = report => [report.replay.baseline.outcomes, report.replay.protected.outcomes]
+  const cases = [
+    [/coverage/u, report => {
+      report.replay.baseline.outcomes = []
+      report.replay.protected.outcomes = []
+      report.metrics.coverage = { status: 'N/A', numerator: '0', denominator: '0', reason: 'no data' }
+      report.provenance.evaluated_operations = 0
+      report.provenance.target_operations = 0
+    }],
+    [/order|transaction/u, report => pairs(report).forEach(rows => { rows[1].transaction_index = 0 })],
+    [/order|timestamp/u, report => pairs(report).forEach(rows => { rows[0].timestamp = 99 })],
+    [/setting/u, report => pairs(report).forEach(rows => { rows[0].market = 'outside-scope' })],
+    [/identity|attempt/u, report => pairs(report).forEach(rows => { rows[0].attempt_id = 'unbound-attempt' })],
+    [/amount/u, report => pairs(report).forEach(rows => { rows[3].borrowed_usd_8 = '1' })],
+    [/amount/u, report => pairs(report).forEach(rows => { rows[0].requested_amount = '0' })],
+    [/amount/u, report => { report.replay.protected.outcomes[1].charge_usd_8 = '1' }],
+    [/amount/u, report => { report.replay.baseline.outcomes[0].charge_usd_8 = '1' }],
+    [/checkpoint.*hash/u, report => { report.replay.protected.checkpoint.block_hash = 'a'.repeat(64) }],
+  ]
+  for (const [expected, edit] of cases) {
+    const report = read(rawEvaluation)
+    edit(report)
+    const { bytes, descriptor } = bindReport(report)
+    await assert.rejects(verifyLabEvaluation(bytes, descriptor), expected)
+  }
+})
+
+test('ready inputs bind complete index history, market settings, and originating checkpoint', async () => {
+  const cases = [
+    [/interest index/u, scenario => { scenario.interest_indices = [] }],
+    [/interest index/u, scenario => { scenario.interest_indices[1].block = 10 }],
+    [/interest index/u, scenario => { scenario.interest_indices[1].block = 12 }],
+    [/interest index/u, scenario => { scenario.interest_indices[1].market = 'other-market' }],
+    [/interest index/u, scenario => { scenario.interest_indices[1].index = '0' }],
+    [/interest index/u, scenario => { scenario.interest_indices[1].index = '1' }],
+    [/setting/u, scenario => { scenario.settings = [] }],
+    [/setting/u, scenario => { scenario.settings[0].decimals = null }],
+    [/setting/u, scenario => { scenario.settings[0].ltv_bps = 8100 }],
+    [/checkpoint.*hash/u, scenario => { scenario.initial_state.timestamp = 91 }],
+    [/checkpoint/u, scenario => { scenario.initial_state.block = 8 }],
+    [/observation/u, scenario => { scenario.manifest.retrieved_at = 109 }],
+  ]
+  for (const [expected, edit] of cases) {
+    const report = read(rawEvaluation)
+    edit(report.provenance.scenario)
+    const { bytes, descriptor } = bindReport(report, { changedScenario: true })
+    await assert.rejects(verifyLabEvaluation(bytes, descriptor), expected)
+  }
+})
+
+test('unsupported metrics and impossible count rates cannot become available', async () => {
+  const cases = [
+    ['liquidation_interference', '1', '1'],
+    ['normal_friction', '0', '2'],
+    ['normal_friction', '-1', '2'],
+    ['observed_transaction_rejection', '2', '1'],
+  ]
+  for (const [name, numerator, denominator] of cases) {
+    const report = read(rawEvaluation)
+    report.metrics[name] = { status: 'available', numerator, denominator, reason: null }
+    const { bytes, descriptor } = bindReport(report)
+    await assert.rejects(verifyLabEvaluation(bytes, descriptor), /metric|rate|N\/A/u)
+  }
+})
+
+test('safe integer tokens are exact and oversized and rounded numeric tokens are rejected', async () => {
+  const report = read(rawEvaluation)
+  report.provenance.scenario.manifest.retrieved_at = Number.MAX_SAFE_INTEGER
+  const { bytes: safe, descriptor } = bindReport(report, { changedScenario: true })
+  const result = await verifyLabEvaluation(safe, descriptor)
+  assert.equal(result.comparison.provenance.scenario.manifest.retrieved_at, Number.MAX_SAFE_INTEGER)
   for (const number of ['9007199254740993', '9007199254740991.1', '1e309', '0.0000']) {
-    const bytes = Buffer.from(expected.replace('9007199254740991', number))
+    const bytes = Buffer.from(safe.toString().replace('9007199254740991', number))
     await assert.rejects(verifyLabEvaluation(bytes, replaceEvaluation(descriptor, bytes)), /integer/u)
+  }
+})
+
+test('an evaluation HOLD keeps its reason without accepting metrics or a ready replay', async () => {
+  const hold = read(rawEvaluation)
+  const reason = 'synthetic dataset has no complete observation'
+  const readyReplay = hold.replay
+  hold.status = 'hold'
+  hold.reason = reason
+  hold.metrics = null
+  hold.replay = { ...readyReplay, status: 'hold', reason, baseline: null, protected: null }
+  const { bytes, descriptor } = bindReport(hold)
+  assert.deepEqual(await verifyLabEvaluation(bytes, descriptor), { status: 'hold', reason, comparison: null, downloadBytes: null })
+  for (const [bad, expected] of [
+    [{ ...hold, metrics: {} }, /metrics/u],
+    [{ ...hold, replay: readyReplay }, /replay/u],
+  ]) {
+    const badBytes = encode(bad)
+    await assert.rejects(verifyLabEvaluation(badBytes, replaceEvaluation(descriptor, badBytes)), expected)
   }
 })
 

@@ -1,14 +1,7 @@
 import { digest, fields, requireLab, text, textList, uint } from './lab-json.mjs'
+import { checkpointHeader, quantity, validateReadyReplay, validateReadyScenario } from './lab-replay.mjs'
 
-const READY_OPERATIONS = ['supply', 'borrow', 'repay', 'withdraw']
-const SHARED_OUTCOME_FIELDS = ['block', 'transaction_index', 'log_index', 'timestamp', 'user', 'market',
-  'asset', 'kind', 'label', 'intent_id', 'attempt_id', 'requested_amount']
-const UINT_STRING = /^[0-9]{1,4096}$/u
 const RATIO_STRING = /^(?:0|-?[1-9][0-9]{0,4095})$/u
-
-const quantity = value => typeof value === 'string' && UINT_STRING.test(value)
-const nullableText = value => value === null || text(value)
-const u32 = value => uint(value) && value <= 4294967295
 
 function validateRate(rate, name, hasIntentFields = false) {
   const intentCounts = ['censored', 'success_within_horizon', 'unsuccessful_within_horizon',
@@ -21,10 +14,37 @@ function validateRate(rate, name, hasIntentFields = false) {
     && quantity(rate.denominator) && (rate.denominator === '0' || !rate.denominator.startsWith('0')), `${name} ratio`)
   requireLab(rate.denominator === '0' ? rate.status === 'N/A' && text(rate.reason)
     : rate.status === 'available' && rate.reason === null, `${name} status contradicts denominator`)
+  if (name !== 'attack_prevention') {
+    const numerator = BigInt(rate.numerator)
+    requireLab(numerator >= 0n && numerator <= BigInt(rate.denominator), `${name} count rate outside range`)
+  }
   if (Object.keys(rate).length > basicFields.length) {
     requireLab(intentCounts.every(key => uint(rate[key])) && intentExplanations.every(key => text(rate[key])),
       'incomplete normal intent metrics')
   }
+}
+
+function unavailable(rate) {
+  return rate.status === 'N/A' && rate.numerator === '0' && rate.denominator === '0'
+}
+
+function validateReplayMetrics(metrics, totals, intentPolicy) {
+  const { attack_borrowed_usd_8: attack, normal_friction: friction, observed_transaction_rejection: observed } = metrics
+  requireLab(BigInt(attack.baseline) === totals.baselineAttack && BigInt(attack.protected) === totals.protectedAttack,
+    'replay and reported attack borrowing totals differ')
+  requireLab(unavailable(metrics.liquidation_interference) && (intentPolicy !== null || unavailable(friction)),
+    'unsupported measurement must remain an N/A metric')
+  if (friction.status === 'available') {
+    requireLab(Object.hasOwn(friction, 'censored')
+      && BigInt(friction.success_within_horizon) + BigInt(friction.unsuccessful_within_horizon) === BigInt(friction.denominator)
+      && BigInt(friction.baseline_unsuccessful_intents) <= BigInt(friction.denominator), 'inconsistent intent metric counts')
+  }
+  requireLab(BigInt(observed.numerator) === BigInt(totals.normalExtraRejected)
+    && BigInt(observed.denominator) === BigInt(totals.normal)
+    && metrics.normal_baseline_rejected_attempts === totals.normalBaselineRejected
+    && metrics.unknown_borrow_attempts === totals.unknown
+    && metrics.unjudged.attack_prevention === totals.unknown && metrics.unjudged.normal_friction === totals.unknown,
+    'replay and reported count metrics differ')
 }
 
 function validateMetrics(metrics) {
@@ -49,82 +69,6 @@ function validateMetrics(metrics) {
     && text(unjudged.liquidation_interference) && uint(metrics.normal_baseline_rejected_attempts)
     && uint(metrics.unknown_borrow_attempts) && text(metrics.coverage_scope) && text(metrics.interpretation),
   'invalid metrics metadata')
-}
-
-function validateOutcome(outcome) {
-  fields(outcome, [...SHARED_OUTCOME_FIELDS, 'accepted', 'reason', 'charge_usd_8', 'borrowed_usd_8'], 'replay outcome')
-  requireLab(uint(outcome.block) && uint(outcome.timestamp) && u32(outcome.transaction_index) && u32(outcome.log_index)
-    && text(outcome.user) && text(outcome.market) && text(outcome.asset) && READY_OPERATIONS.includes(outcome.kind)
-    && ['unknown', 'normal', 'attack'].includes(outcome.label) && nullableText(outcome.intent_id)
-    && nullableText(outcome.attempt_id) && quantity(outcome.requested_amount) && quantity(outcome.charge_usd_8)
-    && quantity(outcome.borrowed_usd_8) && typeof outcome.accepted === 'boolean'
-    && (outcome.accepted ? outcome.reason === null : text(outcome.reason)), 'invalid replay outcome values')
-}
-
-function checkSnapshot(snapshot) {
-  fields(snapshot, ['block', 'block_hash', 'timestamp', 'markets', 'positions', 'user_limits'], 'checkpoint')
-  requireLab(uint(snapshot.block) && digest(snapshot.block_hash) && uint(snapshot.timestamp)
-    && Array.isArray(snapshot.markets) && Array.isArray(snapshot.positions) && Array.isArray(snapshot.user_limits),
-  'invalid replay checkpoint')
-}
-
-function checkOrdering(previous, outcome) {
-  if (!previous) return
-  const movesForward = outcome.block > previous.block
-    || (outcome.block === previous.block && (outcome.transaction_index > previous.transaction_index
-      || (outcome.transaction_index === previous.transaction_index && outcome.log_index > previous.log_index)))
-  requireLab(movesForward && outcome.timestamp >= previous.timestamp, 'invalid replay outcome order')
-}
-
-function validateReadyReplay(replay, report) {
-  const { baseline, protected: protectedRun } = replay
-  const { observation, coverage } = report.metrics
-  for (const run of [baseline, protectedRun]) {
-    fields(run, ['outcomes', 'checkpoint'], 'replay run')
-    requireLab(Array.isArray(run.outcomes), 'invalid replay outcomes')
-    checkSnapshot(run.checkpoint)
-    requireLab(run.checkpoint.block === observation.end_block && run.checkpoint.timestamp === observation.end_timestamp,
-      'checkpoint disagrees with observation end')
-  }
-  requireLab(baseline.outcomes.length === protectedRun.outcomes.length
-    && baseline.outcomes.length === report.provenance.evaluated_operations
-    && baseline.outcomes.length === report.provenance.target_operations
-    && BigInt(coverage.numerator) === BigInt(baseline.outcomes.length)
-    && BigInt(coverage.denominator) === BigInt(report.provenance.target_operations), 'inconsistent replay coverage')
-  for (const [index, outcome] of baseline.outcomes.entries()) {
-    const protectedOutcome = protectedRun.outcomes[index]
-    validateOutcome(outcome)
-    validateOutcome(protectedOutcome)
-    requireLab(SHARED_OUTCOME_FIELDS.every(field => outcome[field] === protectedOutcome[field]), 'unpaired replay outcome')
-    requireLab(outcome.block >= observation.start_block && outcome.block <= observation.end_block
-      && outcome.timestamp <= observation.end_timestamp, 'replay outside observation range')
-    checkOrdering(baseline.outcomes[index - 1], outcome)
-  }
-}
-
-function validateReadyScenario({ scenario, data_sha256: dataHash }, observation) {
-  const { manifest, initial_state: initialState, interest_indices: indices, settings } = scenario
-  fields(manifest, ['schema_version', 'checkpoint_source', 'initial_state_sha256', 'finalized_block', 'intent_policy',
-    'chain_id', 'start_block', 'end_block', 'source', 'retrieved_at', 'label_source', 'data_sha256', 'missing'], 'scenario manifest')
-  requireLab(manifest.schema_version === 2 && uint(manifest.chain_id) && manifest.chain_id > 0
-    && uint(manifest.finalized_block) && manifest.finalized_block >= manifest.end_block
-    && manifest.start_block === observation.start_block && manifest.end_block === observation.end_block
-    && manifest.data_sha256 === dataHash && digest(manifest.initial_state_sha256) && uint(manifest.retrieved_at)
-    && text(manifest.checkpoint_source) && text(manifest.source) && text(manifest.label_source)
-    && Array.isArray(manifest.missing) && manifest.missing.length === 0, 'inconsistent scenario manifest')
-  checkSnapshot(initialState)
-  requireLab(initialState.block < observation.start_block, 'initial checkpoint follows observation start')
-  for (const setting of settings) {
-    fields(setting, ['market', 'asset', 'ltv_bps', 'liquidation_threshold_bps', 'decimals'], 'scenario setting')
-    requireLab(text(setting.market) && text(setting.asset) && uint(setting.ltv_bps)
-      && (setting.liquidation_threshold_bps === null || uint(setting.liquidation_threshold_bps))
-      && (setting.decimals === null || uint(setting.decimals)), 'invalid scenario setting')
-  }
-  for (const index of indices) {
-    fields(index, ['market', 'asset', 'block', 'index'], 'scenario interest index')
-    requireLab(text(index.market) && text(index.asset) && uint(index.block) && quantity(index.index),
-      'invalid scenario interest index')
-  }
 }
 
 function validateProvenance(provenance, expected, status) {
@@ -161,12 +105,27 @@ export function readEvaluationReport(report, expectedStatus, provenance) {
   if (report.status === 'ready') {
     requireLab(report.reason === null && replay.status === 'ready' && replay.reason === null, 'inconsistent ready status')
     validateMetrics(report.metrics)
-    validateReadyScenario(report.provenance, report.metrics.observation)
-    validateReadyReplay(replay, report)
+    const context = validateReadyScenario(report.provenance, report.metrics.observation)
+    const totals = validateReadyReplay(replay, report, context)
+    validateReplayMetrics(report.metrics, totals, context.intentPolicy)
   } else {
     requireLab(text(report.reason) && report.metrics === null, 'non-ready evaluation must not include metrics')
   }
   return report
+}
+
+export function evaluationComparison({ metrics, replay, provenance }) {
+  const { baseline, protected: protectedRun } = replay
+  const { scenario } = provenance
+  return {
+    metrics,
+    replay: {
+      ...replay,
+      baseline: { outcomes: baseline.outcomes, checkpoint: checkpointHeader(baseline.checkpoint) },
+      protected: { outcomes: protectedRun.outcomes, checkpoint: checkpointHeader(protectedRun.checkpoint) },
+    },
+    provenance: { ...provenance, scenario: { ...scenario, initial_state: checkpointHeader(scenario.initial_state) } },
+  }
 }
 
 // The Rust CLI hashes serde_json's key-sorted, compact scenario value.

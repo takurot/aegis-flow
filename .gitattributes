@@ -1,0 +1,9 @@
+# Keep exact Lab fixture and simulator input bytes in every checkout.
+/Cargo.lock text eol=lf
+/Cargo.toml text eol=lf
+/rust-toolchain.toml text eol=lf
+/crates/aegis-sim/Cargo.toml text eol=lf
+/crates/aegis-sim/src/*.rs text eol=lf
+/crates/aegis-sim/examples/replay-manifest.json text eol=lf
+/crates/aegis-sim/examples/replay-data.json text eol=lf
+/schemas/fixtures/** text eol=lf

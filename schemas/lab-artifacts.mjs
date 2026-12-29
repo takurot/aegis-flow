@@ -1,4 +1,4 @@
-import { readEvaluationReport, scenarioBytes } from './lab-evaluation.mjs'
+import { evaluationComparison, readEvaluationReport, scenarioBytes } from './lab-evaluation.mjs'
 import { checkBytes, digest, fields, parseBoundedJson, requireLab, sha256Hex, text, textList, uint } from './lab-json.mjs'
 
 export const MAX_DESCRIPTOR_BYTES = 64 * 1024
@@ -121,24 +121,27 @@ export async function verifyLabEvaluation(bytes, descriptor) {
   checkBytes(bytes, MAX_EVALUATION_BYTES)
   const { result, publication } = validateDescriptor(descriptor)
   requireLab(result?.type === 'evaluation_report', 'descriptor has no evaluation artifact')
-  const { status, artifact } = result
+  const { status, artifact: { sha256: expectedHash, byte_length: expectedLength } } = result
   const provenance = { ...result.provenance }
   const approved = publication.status === 'approved'
-  requireLab(bytes.length === artifact.byte_length, 'evaluation size differs from descriptor')
+  requireLab(bytes.length === expectedLength, 'evaluation size differs from descriptor')
   // Hash, parse and return the same snapshot even if the caller reuses its buffer.
   const original = Uint8Array.from(bytes)
-  requireLab(await sha256Hex(original) === artifact.sha256, 'evaluation hash differs from descriptor')
+  requireLab(await sha256Hex(original) === expectedHash, 'evaluation hash differs from descriptor')
   const report = readEvaluationReport(parseBoundedJson(original, MAX_EVALUATION_BYTES), status, provenance)
   if (report.provenance.scenario !== undefined) {
     requireLab(await sha256Hex(scenarioBytes(report.provenance.scenario)) === provenance.configuration_sha256,
       'evaluation configuration hash differs from provenance')
   }
+  if (status === 'ready') {
+    const { initial_state: initialState, manifest } = report.provenance.scenario
+    requireLab(await sha256Hex(scenarioBytes(initialState)) === manifest.initial_state_sha256,
+      'initial checkpoint hash differs from manifest')
+  }
   return {
     status,
     reason: report.reason,
-    comparison: status === 'ready' ? {
-      metrics: report.metrics, replay: report.replay, provenance: report.provenance,
-    } : null,
+    comparison: status === 'ready' ? evaluationComparison(report) : null,
     downloadBytes: approved ? original : null,
   }
 }
