@@ -144,7 +144,10 @@ a { color: inherit; }
   background: var(--paper);
 }
 
-.page-content { margin-block: clamp(3rem, 11vw, 8rem) 4rem; }
+.page-content {
+  margin-block: clamp(3rem, 11vw, 8rem) 4rem;
+  scroll-margin-block-start: 0.75rem;
+}
 
 .home-grid {
   display: grid;
@@ -194,6 +197,7 @@ h1 {
   border-radius: 1rem;
   color: var(--panel-ink);
   background: linear-gradient(145deg, #294b3c, #182e26 74%);
+  overflow-wrap: anywhere;
 }
 
 .comparison h2 {
@@ -252,13 +256,4 @@ h1 {
 
   .header-inner,
   .header-inner nav { column-gap: 0.65rem; }
-
-  .theme-picker span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
 }

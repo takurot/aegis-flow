@@ -75,7 +75,9 @@ export function App() {
     document.title = titles[route.kind]
     if (hash !== previousHash.current) {
       previousHash.current = hash
-      main.current?.focus()
+      const content = main.current
+      content?.focus({ preventScroll: true })
+      content?.scrollIntoView({ block: 'start' })
     }
   }, [hash, route.kind])
 

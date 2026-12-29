@@ -28,6 +28,8 @@ describe('app shell', () => {
 
     fireEvent.click(screen.getByRole('link', { name: 'Skip to main content' }))
     const main = screen.getByRole('main')
+    const scrollIntoView = vi.fn()
+    Object.defineProperty(main, 'scrollIntoView', { value: scrollIntoView })
     expect(document.activeElement).toBe(main)
 
     demoLink.focus()
@@ -37,6 +39,7 @@ describe('app shell', () => {
     expect(within(main).getByText('synthetic-demo')).toBeTruthy()
     expect(document.title).toContain('Incident Replay')
     expect(document.activeElement).toBe(main)
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start' })
 
     await navigate('#/')
     expect(within(main).getByRole('heading', { name: 'Replay lending decisions.' })).toBeTruthy()
