@@ -16,6 +16,30 @@ python3 -B -m unittest discover -s tests -p test_runtime_evidence_ledger.py -v
 
 現行行の `provenance` は、元報告にある compiler・source/build・作成時の記録・constructor/immutable/link の由来を表す。個別資料の `sha256` はファイルの raw bytes、runtime SHA-256 は JSON から復号した bytecode、metadata CID は IPFS の識別子であり、相互に置き換えない。#54 の bundle metadata は入力側の記録で、比較コードから観察した CID を、原 metadata の独立認証には使わない。台帳は保存資料と報告の整合性を確認するだけで、Keccak、作成追跡、compiler の再実行による認証は既存 verifier に委ねる。`not_applicable`（現行報告で適用なし）、`not_retained`（歴史的報告）、`unresolved`（保留）を区別する。
 
+## 一括再生と固定ブロック照合
+
+[`verify-runtime-batch.py`](../scripts/verify-runtime-batch.py) は、証拠台帳の対象を既存の検証器で再実行する。[固定コンパイラの準備](RUNTIME_BUILD_INPUTS.md)と Foundry の `cast` を用意し、リポジトリルートから実行する。
+
+```sh
+python3 -B scripts/verify-runtime-batch.py > /tmp/aegis-runtime-batch.json
+```
+
+既存入力から18件のランタイムと別枠の Pool ライブラリ7件をオフラインで再ビルドする。未解決の7件には `offline.status: hold` と不足資料を記録する。既定では `live.status: not_requested` となる。
+
+```sh
+python3 -B scripts/verify-runtime-batch.py --live > /tmp/aegis-runtime-batch-live.json
+```
+
+`--live` は環境変数 `SENTINEL_RPC_URL` の読み取り専用 archive RPC を使う。設定ファイルの指定には `--rpc-env <path>` を使う。読み取り前後に Ethereum chain 1 のブロック `19000000` の hash を照合し、25論理対象と別枠の Pool ライブラリ7件を `eth_getCode` で確認する。再ビルド済みの対象は全ランタイムの raw bytes SHA-256 と長さを比較する。HOLD 対象は保存済みのデプロイコードの小文字 hex テキスト SHA-256 と長さだけを照合する。この場合の `live.status: snapshot_match` は、オフライン再ビルドの HOLD を解消しない。
+
+| 終了コード | 意味 |
+| --- | --- |
+| `0` | 指定した検証範囲の全件が一致 |
+| `2` | 検証を完走し、一部のコンパイラ入力は HOLD。JSON を出力する |
+| `1` | 入力・コンパイル・RPC・比較のいずれかで失敗。成功レポートの JSON は出力しない |
+
+GitHub の `CI` は PR と push でオフライン検証を実行する。`main` の `CI` を手動実行すると、リポジトリの `SENTINEL_RPC_URL` を使ってライブ照合も行う。両モードの完走時は `runtime-verification` アーティファクトに JSON を保存する。現状の完走コードは `2` で、25件の全バイト再現は保留。
+
 ## 保存報告の更新
 
 台帳は6本のトップレベル保存報告（依存対象、creation、Configurator、USDC V2.2、旧 Sourcify、旧 Source API）を、[`REPORT_SHA256`](../scripts/runtime-evidence-ledger.py) で固定する。解析する前に同じ raw bytes を照合するため、書式だけの変更も拒否する。これはレビュー済みスナップショットへの一致確認であり、署名・取得元認証・再生の代替ではない。報告と固定値の双方を変更できる場合の真正性も保証しない。

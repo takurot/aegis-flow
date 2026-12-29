@@ -1,0 +1,240 @@
+"""Exercise the batch verifier's output, scope, and fail-closed boundaries."""
+from contextlib import ExitStack, redirect_stderr, redirect_stdout
+from copy import deepcopy
+import hashlib
+import importlib.util
+import io
+import json
+import os
+from pathlib import Path
+import unittest
+from unittest.mock import call, patch
+
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location('runtime_batch', ROOT / 'scripts/verify-runtime-batch.py')
+batch = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(batch)
+
+RPC_URL = 'https://example.test/private-credential'
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def runtime(name):
+    return hashlib.sha256(name.encode()).digest()
+
+
+def verifier_row(entry, status):
+    bytecode = runtime(entry['name'])
+    return {
+        'target': entry['name'],
+        'address': entry['address'],
+        'status': status,
+        'runtime_bytes': len(bytecode),
+        'expected_runtime_sha256': sha(bytecode),
+        'comparison_runtime_sha256': sha(bytecode),
+        'hash_encoding': 'raw bytes',
+    }
+
+
+class RuntimeBatchTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.reference = batch.ledger.build_ledger(ROOT)
+
+    def setUp(self):
+        self.context = ExitStack()
+        self.addCleanup(self.context.close)
+        self.reference = deepcopy(self.reference)
+        self.addresses = {}
+        for key in ('targets', 'pool_libraries'):
+            for row in self.reference[key]:
+                bytecode = runtime(row['name'])
+                self.addresses[row['address'].lower()] = bytecode
+                row['runtime_bytes'] = len(bytecode)
+                if row['status'] == 'historical_exact':
+                    row['supplemental_offline_replay']['runtime_sha256_raw_bytes'] = sha(bytecode)
+                elif row['status'] == 'hold':
+                    row['historical_comparison']['deployed'].update({
+                        'runtime_bytes': len(bytecode),
+                        'runtime_sha256': sha(bytecode.hex().encode('ascii')),
+                    })
+                else:
+                    row['runtime_sha256'] = sha(bytecode)
+        self.entries = {row['name']: row for row in self.reference['targets']}
+        self.libraries = self.reference['pool_libraries']
+        self.context.enter_context(patch.object(batch.ledger, 'build_ledger', return_value=self.reference))
+        singles = {'configurator_impl', 'USDC_impl'}
+        self.creation_result = {**batch.ledger.ANCHOR, 'targets': [
+            {**verifier_row(row, 'independently_derived_full_runtime_match'), 'scope': scope}
+            for scope, rows in (('borrowed13', self.entries.values()), ('pool_library', self.libraries))
+            for row in rows if row['status'] == 'current_full_byte_evidence' and row['name'] not in singles
+        ]}
+        self.creation_verify = self.context.enter_context(
+            patch.object(batch.creation, 'verify', return_value=self.creation_result))
+        self.configurator_verify = self.context.enter_context(patch.object(
+            batch.configurator, 'verify', return_value=self.single_result('configurator_impl')))
+        self.usdc_verify = self.context.enter_context(patch.object(
+            batch.usdc, 'verify', return_value=self.single_result('USDC_impl')))
+        self.load_historical = self.context.enter_context(
+            patch.object(batch.historical, 'load_inputs', side_effect=self.historical_input))
+        self.replay_historical = self.context.enter_context(
+            patch.object(batch.historical.rt.build, 'replay_bundle', return_value={'compiler': 'output'}))
+        self.compare_historical = self.context.enter_context(patch.object(batch.historical, 'compare_output'))
+        self.preflight = self.context.enter_context(patch.object(batch.deps, 'preflight'))
+        self.get_rpc = self.context.enter_context(patch.object(batch.deps, 'rpc', side_effect=self.rpc))
+        self.context.enter_context(patch.dict(os.environ, {'SENTINEL_RPC_URL': RPC_URL}))
+
+    def single_result(self, name):
+        row = verifier_row(self.entries[name], 'creation_derived_full_runtime_match')
+        return {**batch.ledger.ANCHOR, **row, 'target': {'target': name, 'address': row['address']}}
+
+    def historical_input(self, folder, name):
+        return runtime(name), {'target': name}, {'provenance': 'historical'}
+
+    def rpc(self, url, method, params):
+        self.assertEqual(url, RPC_URL)
+        self.assertEqual(method, 'eth_getCode')
+        self.assertEqual(params[1], hex(batch.deps.BLOCK))
+        return '0x' + self.addresses[params[0].lower()].hex().upper()
+
+    def invoke(self, *args):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            status = batch.main(args)
+        self.assertNotIn('private-credential', out.getvalue() + err.getvalue())
+        return status, out.getvalue(), err.getvalue()
+
+    def assert_fails_closed(self, *args):
+        status, out, err = self.invoke(*args)
+        self.assertEqual(status, 1)
+        self.assertEqual(out, '')
+        self.assertIn('runtime batch verification failed', err)
+
+    def test_offline_replays_each_available_target_and_keeps_holds(self):
+        status, out, _ = self.invoke()
+        self.assertEqual(status, 2)
+        result = json.loads(out)
+        self.assertEqual(result['schema_version'], 1)
+        self.assertEqual(result['block_hash'], batch.deps.BLOCK_HASH)
+        self.assertEqual(result['status'], 'hold')
+        self.assertFalse(result['live_requested'])
+        self.assertEqual(result['summary'], {
+            'target_count': 25, 'offline_matched': 18, 'offline_hold': 7, 'live_checked': 0,
+            'pool_library_count': 7, 'pool_libraries_matched': 7, 'live_pool_libraries_checked': 0,
+        })
+        self.assertEqual({row['name'] for row in result['targets']}, set(self.entries))
+        hold = next(row for row in result['targets'] if row['name'] == 'WETH')
+        self.assertEqual(hold['offline']['status'], 'hold')
+        self.assertIn('ISSUE_55', ''.join(hold['offline']['input_refs']))
+        self.assertEqual(hold['live'], {'status': 'not_requested'})
+        self.creation_verify.assert_called_once_with(ROOT / 'forks/creation-inputs')
+        self.configurator_verify.assert_called_once_with(ROOT / 'forks/configurator-inputs')
+        self.usdc_verify.assert_called_once_with(ROOT / 'forks/usdc-inputs')
+        self.compare_historical.assert_has_calls([
+            call(runtime(name), {'target': name}, {'provenance': 'historical'}, {'compiler': 'output'})
+            for name in sorted(batch.historical.TARGETS)
+        ])
+        self.assertEqual(self.compare_historical.call_count, 3)
+        self.preflight.assert_not_called()
+        self.get_rpc.assert_not_called()
+
+    def test_live_records_only_snapshot_matches_for_holds(self):
+        status, out, _ = self.invoke('--live')
+        self.assertEqual(status, 2)
+        result = json.loads(out)
+        self.assertTrue(result['live_requested'])
+        self.assertEqual(result['summary']['live_checked'], 25)
+        self.assertEqual(result['summary']['live_pool_libraries_checked'], 7)
+        self.assertEqual(result['summary']['offline_hold'], 7)
+        self.assertEqual(self.preflight.call_args_list, [call(RPC_URL), call(RPC_URL)])
+        self.assertCountEqual([c.args[2][0].lower() for c in self.get_rpc.call_args_list], self.addresses)
+        for row in result['targets'] + result['pool_libraries']:
+            name = row['name']
+            bytecode = runtime(name)
+            held = row['offline']['status'] == 'hold'
+            self.assertEqual(row['live']['status'], 'snapshot_match' if held else 'match', name)
+            self.assertEqual(row['live']['runtime_sha256'], sha(bytecode.hex().encode() if held else bytecode))
+            self.assertEqual(row['live']['hash_encoding'], batch.ledger.HEX_TEXT if held else 'raw bytes')
+
+    def test_rpc_env_activates_live_mode_and_uses_existing_loader(self):
+        with patch.object(batch.deps, 'parse_env_file', return_value=RPC_URL) as loader:
+            status, out, _ = self.invoke('--rpc-env', 'test-rpc.env')
+        self.assertEqual(status, 2)
+        self.assertTrue(json.loads(out)['live_requested'])
+        loader.assert_called_once_with(Path('test-rpc.env'), 'SENTINEL_RPC_URL')
+
+    def test_missing_or_invalid_rpc_configuration_fails_closed(self):
+        for input_url in ('', 'http://example.test/private-credential'):
+            with self.subTest(input_url=input_url), patch.dict(os.environ, {'SENTINEL_RPC_URL': input_url}):
+                self.assert_fails_closed('--live')
+        self.preflight.assert_not_called()
+        self.get_rpc.assert_not_called()
+
+    def test_invalid_responses_and_wrong_full_digest_fail_without_report(self):
+        for value in ('0x', '0x34 56', '0x123', '00', None, '0x' + '00' * 32):
+            with self.subTest(value=value), patch.object(batch.deps, 'rpc', return_value=value):
+                self.assert_fails_closed('--live')
+
+    def test_bad_anchor_before_or_after_read_fails_without_report(self):
+        self.preflight.side_effect = batch.deps.Failure('private-credential')
+        self.assert_fails_closed('--live')
+        self.get_rpc.assert_not_called()
+        self.preflight.side_effect = [None, batch.deps.Failure('private-credential')]
+        self.assert_fails_closed('--live')
+        self.assertEqual(self.get_rpc.call_count, 32)
+
+    def test_rpc_failure_diagnostics_omit_remote_text(self):
+        self.get_rpc.side_effect = batch.deps.Failure('private-credential')
+        self.assert_fails_closed('--live')
+
+    def test_rejects_missing_duplicate_and_mislabeled_replay_results(self):
+        original = self.creation_result
+        first, *remaining = original['targets']
+        for targets in (
+            remaining,
+            [{**first, 'target': remaining[0]['target']}, *remaining],
+            [{**first, 'scope': 'unknown'}, *remaining],
+            [{**first, 'status': 'partial'}, *remaining],
+            [{**first, 'comparison_runtime_sha256': '0' * 64}, *remaining],
+            [{**first, 'address': '0x' + '12' * 20}, *remaining],
+            [{**first, 'runtime_bytes': True}, *remaining],
+            [{**first, 'hash_encoding': batch.ledger.HEX_TEXT}, *remaining],
+        ):
+            with self.subTest(first=targets[0]), patch.object(
+                    batch.creation, 'verify', return_value={**original, 'targets': targets}):
+                self.assert_fails_closed()
+        with patch.object(batch.creation, 'verify', return_value={**original, 'chain_id': True}):
+            self.assert_fails_closed()
+        self.get_rpc.assert_not_called()
+
+    def test_rejects_report_misidentification_and_historical_hash_mismatch(self):
+        usdc_report = self.usdc_verify.return_value
+        self.usdc_verify.return_value = {
+            **usdc_report, 'target': {'target': 'configurator_impl', 'address': self.entries['configurator_impl']['address']},
+        }
+        self.assert_fails_closed()
+        self.usdc_verify.return_value = usdc_report
+        self.load_historical.side_effect = lambda folder, name: (b'bad', {}, {})
+        self.assert_fails_closed()
+
+    def test_compiler_errors_from_distinct_verifiers_are_sanitized(self):
+        for owner, mocked in (
+            (batch.creation.c, self.creation_verify), (batch.configurator.c, self.configurator_verify),
+            (batch.usdc.c, self.usdc_verify), (batch.historical, self.load_historical),
+            (batch.historical.rt.deps, self.load_historical),
+        ):
+            with self.subTest(owner=owner.__name__):
+                original = mocked.side_effect
+                mocked.side_effect = owner.Failure('private-credential')
+                try:
+                    self.assert_fails_closed()
+                finally:
+                    mocked.side_effect = original
+
+
+if __name__ == '__main__':
+    unittest.main()
