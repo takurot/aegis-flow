@@ -81,7 +81,8 @@ export function App() {
 
   return (
     <>
-      <a className="skip-link" href="#main-content" onClick={(event) => {
+      <a className="skip-link" href={hash || homeHref} onClick={(event) => {
+        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
         event.preventDefault()
         main.current?.focus()
       }}>Skip to main content</a>

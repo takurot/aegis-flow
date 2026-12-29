@@ -4,11 +4,11 @@
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 
-  --paper: light-dark(#f5f6ef, #131d19);
-  --ink: light-dark(#18231d, #f5f8ee);
-  --muted: light-dark(#43544a, #becec4);
-  --line: light-dark(#d0d8cd, #485a50);
-  --focus: currentColor;
+  --paper: Canvas;
+  --ink: CanvasText;
+  --muted: CanvasText;
+  --line: GrayText;
+  --focus: Highlight;
   --action: #d6f78b;
   --action-ink: #1b2a1b;
 
@@ -17,7 +17,13 @@
 }
 
 @supports (color: light-dark(black, white)) {
-  :root { --focus: light-dark(#18525d, #b5e8ff); }
+  :root {
+    --paper: light-dark(#f5f6ef, #131d19);
+    --ink: light-dark(#18231d, #f5f8ee);
+    --muted: light-dark(#43544a, #becec4);
+    --line: light-dark(#d0d8cd, #485a50);
+    --focus: light-dark(#18525d, #b5e8ff);
+  }
 }
 
 :root[data-theme='light'] { color-scheme: light; }
@@ -38,12 +44,18 @@ a { color: inherit; }
   position: absolute;
   z-index: 1;
   inset: 0.75rem auto auto 1rem;
+  max-inline-size: calc(100% - 2rem);
   padding: 0.65rem 1rem;
+  overflow-wrap: anywhere;
   color: var(--ink);
   background: var(--paper);
 }
 
 .skip-link:not(:focus) {
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
 }
@@ -59,13 +71,23 @@ a { color: inherit; }
 .header-inner,
 .header-inner nav {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
 }
 
-.header-inner { min-height: 4.5rem; }
-.header-inner nav { flex: 1; }
+.header-inner {
+  min-height: 4.5rem;
+  row-gap: 0.25rem;
+  padding-block: 0.35rem;
+}
+
+.header-inner nav {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
 
 .wordmark,
 .source-link,
@@ -79,7 +101,6 @@ a { color: inherit; }
 
 .wordmark {
   gap: 0.6rem;
-  white-space: nowrap;
   letter-spacing: -0.02em;
 }
 
@@ -108,6 +129,7 @@ a { color: inherit; }
   display: inline-flex;
   align-items: center;
   gap: 0.55rem;
+  margin-inline-start: auto;
   color: var(--muted);
   font-size: 0.875rem;
 }
@@ -229,25 +251,7 @@ h1 {
   .page-content { width: calc(100% - 2rem); }
 
   .header-inner,
-  .header-inner nav { gap: 0.65rem; }
-
-  .header-inner,
-  .header-inner nav { flex-wrap: wrap; }
-
-  .header-inner {
-    row-gap: 0.25rem;
-    padding-block: 0.35rem;
-  }
-
-  .header-inner nav {
-    flex: 1 1 auto;
-    min-width: 0;
-    max-width: 100%;
-  }
-
-  .wordmark { white-space: normal; }
-
-  .theme-picker { margin-inline-start: auto; }
+  .header-inner nav { column-gap: 0.65rem; }
 
   .theme-picker span {
     position: absolute;

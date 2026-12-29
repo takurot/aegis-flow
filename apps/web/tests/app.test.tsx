@@ -50,6 +50,15 @@ describe('app shell', () => {
     expect(screen.getByRole('link', { name: 'Back to Home' }).getAttribute('href')).toBe('#/')
   })
 
+  it('keeps the current route as a destination for a modified skip click', async () => {
+    await navigate('#/incidents/synthetic-demo?version=2')
+    render(<App />)
+    const skip = screen.getByRole('link', { name: 'Skip to main content' })
+    expect(skip.getAttribute('href')).toBe('#/incidents/synthetic-demo?version=2')
+    expect(fireEvent.click(skip, { ctrlKey: true })).toBe(true)
+    expect(document.activeElement).not.toBe(screen.getByRole('main'))
+  })
+
   it('persists an explicit theme and falls back from an unknown value', () => {
     window.localStorage.setItem('aegis-lab-theme', 'unknown')
     const { unmount } = render(<App />)

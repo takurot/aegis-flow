@@ -46,6 +46,8 @@ test('loads and reloads a versioned direct link with only static requests', asyn
   await expect(page.getByRole('heading', { name: 'Incident Replay' })).toBeVisible()
   await expect(page.getByText('another-fictional-incident', { exact: true })).toBeVisible()
   await expect(page.getByText('2', { exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Skip to main content' }))
+    .toHaveAttribute('href', '#/incidents/another-fictional-incident?version=2')
   await page.reload()
   await expect(page.getByText('another-fictional-incident', { exact: true })).toBeVisible()
   await expect(page.getByText('2', { exact: true })).toBeVisible()
@@ -81,13 +83,20 @@ test('fits a narrow screen and offers light, dark, and system appearance', async
   await expect(page.getByRole('link', { name: 'Try demo' })).toBeInViewport()
 })
 
-test('reflows enlarged text within 305px and 320px viewports', async ({ page }) => {
-  await page.goto('/preview/aegis/')
-  await page.addStyleTag({ content: ':root { font-family: monospace; font-size: 150%; }' })
+test('reflows 24px text and keeps the skip link inside narrow viewports', async ({ page }) => {
+  const skip = page.getByRole('link', { name: 'Skip to main content' })
 
-  for (const width of [305, 320]) {
+  for (const width of [305, 320, 500]) {
     await page.setViewportSize({ width, height: 690 })
+    await page.goto('/preview/aegis/')
+    await page.addStyleTag({ content: ':root { font: 24px monospace; }' })
     await expect(page.getByRole('combobox', { name: 'Theme' })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+
+    await page.keyboard.press('Tab')
+    await expect(skip).toBeFocused()
+    const right = await skip.evaluate((element) => element.getBoundingClientRect().right)
+    expect(right).toBeLessThanOrEqual(width)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
   }
 })
