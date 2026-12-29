@@ -1,3 +1,4 @@
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -70,6 +71,32 @@ class LedgerTests(unittest.TestCase):
                 self.assertEqual(len(replay['runtime_sha256_raw_bytes']), 64)
                 self.assertTrue(replay['embedded_metadata_cids'])
 
+    def test_hold_rows_retain_the_saved_runtime_comparison(self):
+        report = ROOT / 'forks/aave-v3-sourcify-runtime-19000000.json'
+        raw = report.read_bytes()
+        saved = json.loads(raw)['targets']
+        output = subprocess.check_output([sys.executable, '-B', str(SCRIPT)])
+        for row in json.loads(output)['targets']:
+            name = row['name']
+            with self.subTest(name=name):
+                if row['status'] != 'hold':
+                    self.assertNotIn('historical_comparison', row)
+                    continue
+                source = saved[name]
+                evidence = row['historical_comparison']
+                self.assertEqual(evidence['status'], 'mismatch')
+                self.assertEqual(evidence['report']['path'], report.relative_to(ROOT).as_posix())
+                self.assertEqual(evidence['report']['hash_encoding'], 'raw file bytes')
+                self.assertEqual(evidence['report']['sha256'], hashlib.sha256(raw).hexdigest())
+                self.assertEqual(evidence['runtime_hash_encoding'], 'lowercase hex text without 0x')
+                self.assertEqual(row['provenance']['status'], 'unresolved')
+                for side in ('compiled', 'deployed'):
+                    self.assertEqual(evidence[side], {
+                        'runtime_bytes': source[f'{side}_bytes'],
+                        'runtime_sha256': source['provenance'][f'{side}_runtime_sha256'],
+                        'ipfs_cids': source['metadata_cids'][side],
+                    })
+
     def test_supplemental_reference_missing_or_inconsistent_fails(self):
         ledger = load_ledger()
         read = Path.read_bytes
@@ -99,6 +126,14 @@ class LedgerTests(unittest.TestCase):
             ('aave-v3-usdc-runtime-19000000.json', lambda d: d.update(expected_runtime_sha256='00'*32)),
             ('aave-v3-sourcify-runtime-19000000.json', lambda d: d['targets']['provider']['provenance'].update(runtime_hash_encoding='raw bytes')),
             ('aave-v3-sourcify-runtime-19000000.json', lambda d: d['targets']['WETH'].update(status='exact_full')),
+            ('aave-v3-sourcify-runtime-19000000.json', lambda d: d['targets']['WETH'].update(compiled_bytes=True)),
+            ('aave-v3-sourcify-runtime-19000000.json', lambda d: d['targets']['WETH'].update(deployed_bytes=1)),
+            ('aave-v3-sourcify-runtime-19000000.json', lambda d: d['targets']['WETH']['provenance'].update(runtime_hash_encoding='raw bytes')),
+            ('aave-v3-sourcify-runtime-19000000.json', lambda d: d['targets']['WETH']['provenance'].update(compiled_runtime_sha256='invalid')),
+            ('aave-v3-sourcify-runtime-19000000.json', lambda d: d['targets']['WETH']['provenance'].update(
+                compiled_runtime_sha256=d['targets']['WETH']['provenance']['deployed_runtime_sha256'])),
+            ('aave-v3-runtime-19000000.json', lambda d: d['targets']['WETH_price_source']['metadata_cids'].update(deployed=[])),
+            ('aave-v3-sourcify-runtime-19000000.json', lambda d: d['targets']['WETH']['metadata_cids'].update(compiled=['invalid'])),
             ('aave-v3-sourcify-runtime-19000000.json', lambda d: d['targets']['provider'].update(substitution={'immutable': True})),
         )
         read = ledger.read_json

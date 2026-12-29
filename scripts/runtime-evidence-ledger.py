@@ -74,6 +74,30 @@ def digest(value):
     return value
 
 
+def hold_comparison(sourcify, source_api, report_path):
+    require(sourcify['status'] == 'mismatch' and 'substitution' not in sourcify,
+            'hold report cannot promote a candidate')
+    provenance = sourcify['provenance']
+    require(provenance['runtime_hash_encoding'] == HEX_TEXT, 'hold runtime encoding mismatch')
+    sides = {}
+    for side in ('compiled', 'deployed'):
+        size = sourcify[f'{side}_bytes']
+        cids = sourcify['metadata_cids'][side]
+        require(type(size) is int and size > 0, 'invalid hold runtime length')
+        require(isinstance(cids, list) and all(
+            isinstance(cid, str) and re.fullmatch('Qm[1-9A-HJ-NP-Za-km-z]{44}', cid) for cid in cids
+        ), 'invalid hold IPFS CIDs')
+        sides[side] = {'runtime_bytes': size, 'runtime_sha256': digest(provenance[f'{side}_runtime_sha256']),
+                       'ipfs_cids': cids}
+    deployed = sides['deployed']
+    require(type(source_api['deployed_bytes']) is int and deployed['runtime_bytes'] == source_api['deployed_bytes']
+            and deployed['ipfs_cids'] == source_api['metadata_cids']['deployed'], 'hold deployed evidence differs by report')
+    require(sides['compiled']['runtime_sha256'] != deployed['runtime_sha256'], 'hold comparison has matching runtime hashes')
+    return {'status': 'mismatch',
+            'report': {'path': report_path, 'sha256': REPORT_SHA256['sourcify-runtime'], 'hash_encoding': 'raw file bytes'},
+            'runtime_hash_encoding': HEX_TEXT, **sides}
+
+
 def checked_ref(root, folder, name, expected):
     path = root / folder / name
     require(path.resolve().is_relative_to((root / folder).resolve()), 'evidence path outside input directory')
@@ -294,12 +318,12 @@ def project(root):
         }
 
     for name, (record, reason) in HOLD.items():
-        require(old_sourcify[name]['status'] == 'mismatch', 'hold report cannot promote a candidate')
         reference = f'docs/{record}.md'
         require((root / reference).is_file(), 'missing hold evidence reference')
         add(targets, name, canonical[name]['address'], status='hold', evidence_report=historic_file,
             comparison='no accepted full byte evidence; historical mismatch or candidate only',
-            runtime_hash_encoding='not applicable', input_refs=[reference], limitation=reason, provenance={'status': 'unresolved'})
+            runtime_hash_encoding='not applicable', input_refs=[reference], limitation=reason, provenance={'status': 'unresolved'},
+            historical_comparison=hold_comparison(old_sourcify[name], old_legacy[name], historic_file))
     require(set(targets) == canonical.keys() and not (libraries.keys() & targets.keys()), 'ledger scope mismatch')
     rows = [targets[n] for n in sorted(targets)]
     return {**ANCHOR, 'scope_manifest': scope_file, 'all_25_targets_closed': False,
