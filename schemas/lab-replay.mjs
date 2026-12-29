@@ -115,10 +115,14 @@ function validateCheckpointDebt(debt, { market }, timestamp, settings) {
   requireLab(settings.has(key) && debt.as_of === timestamp && u128(debt.amount) && BigInt(debt.amount) > 0n
     && u128(debt.interest_index) && BigInt(debt.interest_index) > 0n
     && positiveQuantity(debt.shares.numerator) && positiveQuantity(debt.shares.denominator), 'invalid checkpoint debt')
+  const denominator = BigInt(debt.shares.denominator)
+  const indexedShares = BigInt(debt.shares.numerator) * BigInt(debt.interest_index)
+  requireLab((indexedShares + denominator - 1n) / denominator === BigInt(debt.amount),
+    'checkpoint debt amount disagrees with exact shares')
   return key
 }
 
-function validateCheckpointPositions(snapshot, settings, markets, opening) {
+function validateCheckpointPositions(snapshot, settings, markets) {
   const owners = new Set()
   const debtBases = new Map()
   let hasClaims = false
@@ -131,7 +135,7 @@ function validateCheckpointPositions(snapshot, settings, markets, opening) {
     const lots = new Set()
     for (const lot of position.lots) {
       validateCheckpointLot(lot, position, snapshot.timestamp, settings)
-      requireLab(!opening || !lots.has(lot.id), 'duplicate opening checkpoint lot')
+      requireLab(!lots.has(lot.id), 'duplicate checkpoint lot')
       lots.add(lot.id)
       hasClaims ||= lot.claims.length > 0
     }
@@ -147,10 +151,10 @@ function validateCheckpointPositions(snapshot, settings, markets, opening) {
   return { hasClaims, debtBases }
 }
 
-function validateCheckpoint(snapshot, settings, opening = false) {
+function validateCheckpoint(snapshot, settings) {
   requireLab(snapshot.user_limits.length === 0, 'fixed-market checkpoint cannot include user limits')
   const marketCapacities = validateCheckpointMarkets(snapshot, settings)
-  return { marketCapacities, ...validateCheckpointPositions(snapshot, settings, marketCapacities, opening) }
+  return { marketCapacities, ...validateCheckpointPositions(snapshot, settings, marketCapacities) }
 }
 
 function validateIndices(indices, settings, { start_block: start, end_block: end }, debtBases) {
@@ -203,7 +207,7 @@ export function validateReadyScenario({ scenario, data_sha256: dataHash }, obser
     'observation time conflicts with the checkpoint or manifest')
   validateIntentPolicy(manifest.intent_policy)
   const marketSettings = validateSettings(settings)
-  const { marketCapacities, hasClaims, debtBases } = validateCheckpoint(initialState, marketSettings, true)
+  const { marketCapacities, hasClaims, debtBases } = validateCheckpoint(initialState, marketSettings)
   validateIndices(indices, marketSettings, observation, debtBases)
   return { initialState, marketSettings, marketCapacities, hasClaims, intentPolicy: manifest.intent_policy }
 }

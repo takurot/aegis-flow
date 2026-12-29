@@ -413,6 +413,7 @@ test('ready snapshots enforce lot, claim, debt and fixed-market constraints', as
       snapshot.positions.push({ ...position, debts: [noShares] })
     }],
     [/interest index.*checkpoint/u, snapshot => { snapshot.positions.push({ ...position, debts: [debt] }) }],
+    [/checkpoint debt.*shares/u, snapshot => { snapshot.positions.push({ ...position, debts: [{ ...debt, amount: '3' }] }) }],
     [/user limit/u, snapshot => {
       snapshot.user_limits.push({ user: position.user, market: position.market, capacity_usd_8: '5', work: '0', last_update: 90 })
     }],
@@ -425,17 +426,19 @@ test('ready snapshots enforce lot, claim, debt and fixed-market constraints', as
   }
 })
 
-test('approved reports cannot download malformed final checkpoint quantities', async () => {
-  for (const edit of [
-    debt => { debt.amount = 40000000 },
-    debt => { debt.shares.denominator = 'not-an-integer' },
+test('approved reports cannot download inconsistent final checkpoints', async () => {
+  for (const [expected, edit] of [
+    [/checkpoint debt/u, position => { position.debts[0].amount = 40000000 }],
+    [/checkpoint debt/u, position => { position.debts[0].shares.denominator = 'not-an-integer' }],
+    [/checkpoint debt.*shares/u, position => { position.debts[0].amount = '40000001' }],
+    [/duplicate checkpoint lot/u, position => { position.lots.push({ ...position.lots[0] }) }],
   ]) {
     const report = read(rawEvaluation)
-    edit(report.replay.baseline.checkpoint.positions[0].debts[0])
+    edit(report.replay.baseline.checkpoint.positions[0])
     const { bytes, descriptor } = bindReport(report)
     descriptor.publication.status = 'approved'
     descriptor.publication.approval = { reference: 'docs/review.json', approved_at_unix: 42 }
-    await assert.rejects(verifyLabEvaluation(bytes, descriptor), /checkpoint debt/u)
+    await assert.rejects(verifyLabEvaluation(bytes, descriptor), expected)
   }
 })
 
