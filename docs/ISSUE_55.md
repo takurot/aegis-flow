@@ -16,7 +16,7 @@ Gateway HTTP 404 observations apply to the recorded URLs and request attempts. T
 
 ## Typed runtime metadata references
 
-New reports from `scripts/verify-source-runtime.py` and `scripts/verify-sourcify-runtime.py` include `metadata_references` for the compiled and deployed runtimes. Each record identifies `ipfs`, `bzzr0`, `bzzr1`, `none`, or `unknown`, and carries the reference value and outer trailer length. A recognized compiler trailer with no storage reference has a nonzero length and `kind: none`. Zero length means the verifier did not identify a trailer. Unrecognized framed data is reported as `unknown`. The WETH and USDC fixed snapshots both report `bzzr0` and a 43-byte trailer. Full-runtime comparison still includes every byte.
+New reports from `scripts/verify-source-runtime.py` and `scripts/verify-sourcify-runtime.py` include `metadata_references` for the compiled and deployed runtimes. Each record identifies `ipfs`, `bzzr0`, `bzzr1`, `none`, or `unknown`, and carries the reference value and outer trailer length. A recognized compiler trailer with no storage reference has a nonzero length and `kind: none`. Zero length means the verifier did not identify a length-framed CBOR map at the end of the runtime. An unrecognized length-framed map is reported as `unknown`. The WETH and USDC fixed snapshots both report `bzzr0` and a 43-byte trailer. Full-runtime comparison still includes every byte.
 
 On 2026-12-29, the six published [`canonical-weth` npm packages](https://www.npmjs.com/package/canonical-weth?activeTab=versions) were checked against the saved WETH runtime. Two lacked a `WETH9.json` artifact. The four packaged runtimes differed from the fixed deployment. Sourcify still reports partial runtime matches for [WETH](https://sourcify.dev/server/v2/contract/1/0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2) and the [USDC proxy](https://sourcify.dev/server/v2/contract/1/0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48). The [upstream USDC artifact request](https://github.com/circlefin/stablecoin-evm/issues/691) had no reply at the time of the check.
 
@@ -26,8 +26,8 @@ On 2026-12-29, the six published [`canonical-weth` npm packages](https://www.npm
 | --- | --- | --- |
 | 1. Investigation and feasibility | BLOCKED. Original metadata and deployment build identity are unavailable. | Live Issue and repository contracts checked. Negative evidence retained. |
 | 2. Plan and environment | Target implementation cannot proceed past Stage 1. | Isolated `issue/55-legacy-metadata-evidence` worktree based on Issue #53 commit `0638eaddc0d32e37a7c0206c741d8398497f47c7`. |
-| 3. Red, Green, Refactor | Not passed. No decoder or recovery implementation. | Documentation and public-input preservation only. No mirrored static-document unit tests. |
-| 4. Verification | Not passed. Full-runtime mismatch and original-input authentication remain unresolved. | Two actual offline compiler replays, candidate metadata comparison, hash manifest verification, local-link check, and whitespace check pass. |
+| 3. Red, Green, Refactor | Typed reference reporting has regression coverage. Acquiring and authenticating original artifacts remains blocked. | Verifier tests cover the WETH and USDC snapshots, modern references and malformed trailers. |
+| 4. Verification | Full-runtime mismatch and original-input authentication remain unresolved. | The saved investigation records two offline candidate replays. The verifier separately reports each snapshot’s legacy reference. |
 | 5. Independent review | Not passed for the target implementation. | Root review independently verified both replays, metadata bytes, runtime mismatches, manifest hashes, and local links. The raw-byte preservation update passed follow-up hash and whitespace checks. |
 | 6. Delivery | Issue acceptance remains unmet. No merge or close is requested. | Evidence PR references #55 without a closing keyword. PR CI does not prove target runtime equality. |
 
