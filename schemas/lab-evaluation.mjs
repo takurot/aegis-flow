@@ -28,17 +28,53 @@ function unavailable(rate) {
   return rate.status === 'N/A' && rate.numerator === '0' && rate.denominator === '0'
 }
 
+function countIntentFriction(groups, policy, observationEnd) {
+  let numerator = 0
+  let denominator = 0
+  const observedThrough = BigInt(observationEnd)
+  const counts = {
+    censored: 0, success_within_horizon: 0, unsuccessful_within_horizon: 0,
+    success_only_after_horizon: 0, baseline_unsuccessful_intents: 0,
+  }
+  for (const attempts of groups.values()) {
+    const first = attempts[0].baseline
+    if (first.label !== 'normal') continue
+    const deadline = BigInt(first.timestamp) + BigInt(policy.horizon_seconds)
+    if (deadline > observedThrough) {
+      counts.censored++
+      continue
+    }
+    const window = attempts.filter(({ baseline }) => BigInt(baseline.timestamp) <= deadline)
+    denominator++
+    if (window.some(pair => pair.baseline.accepted && !pair.protected.accepted)) numerator++
+    if (window.some(pair => pair.protected.accepted)) counts.success_within_horizon++
+    else {
+      counts.unsuccessful_within_horizon++
+      if (attempts.some(pair => BigInt(pair.baseline.timestamp) > deadline && pair.protected.accepted)) {
+        counts.success_only_after_horizon++
+      }
+    }
+    if (!window.some(pair => pair.baseline.accepted)) counts.baseline_unsuccessful_intents++
+  }
+  return { ...counts, numerator: String(numerator), denominator: String(denominator) }
+}
+
+function validateNormalFriction(friction, totals, policy, observationEnd) {
+  if (policy === null || totals.unidentifiedNormal > 0) {
+    requireLab(unavailable(friction) && !Object.hasOwn(friction, 'censored'), 'normal-friction lacks verified intent grouping')
+    return
+  }
+  const expected = countIntentFriction(totals.borrowIntents, policy, observationEnd)
+  requireLab(Object.entries(expected).every(([key, value]) => friction[key] === value)
+    && friction.identity_evidence === policy.identity_evidence, 'normal-friction counts differ from observed intent windows')
+}
+
 function validateReplayMetrics(metrics, totals, intentPolicy) {
   const { attack_borrowed_usd_8: attack, normal_friction: friction, observed_transaction_rejection: observed } = metrics
   requireLab(BigInt(attack.baseline) === totals.baselineAttack && BigInt(attack.protected) === totals.protectedAttack,
     'replay and reported attack borrowing totals differ')
-  requireLab(unavailable(metrics.liquidation_interference) && (intentPolicy !== null || unavailable(friction)),
-    'unsupported measurement must remain an N/A metric')
-  if (friction.status === 'available') {
-    requireLab(Object.hasOwn(friction, 'censored')
-      && BigInt(friction.success_within_horizon) + BigInt(friction.unsuccessful_within_horizon) === BigInt(friction.denominator)
-      && BigInt(friction.baseline_unsuccessful_intents) <= BigInt(friction.denominator), 'inconsistent intent metric counts')
-  }
+  requireLab(unavailable(metrics.liquidation_interference), 'unsupported measurement must remain an N/A metric')
+  validateNormalFriction(friction, totals, intentPolicy, metrics.observation.end_timestamp)
   requireLab(BigInt(observed.numerator) === BigInt(totals.normalExtraRejected)
     && BigInt(observed.denominator) === BigInt(totals.normal)
     && metrics.normal_baseline_rejected_attempts === totals.normalBaselineRejected
@@ -97,10 +133,13 @@ export function readEvaluationReport(report, expectedStatus, provenance) {
   fields(replay, ['status', 'reason', 'data_sha256', 'assumptions', 'baseline', 'protected'], 'evaluation replay')
   const internalReady = replay.status === 'ready'
   requireLab((replay.status === report.status || (report.status === 'failed' && internalReady))
-    && (replay.data_sha256 === provenance.data_sha256 || (!internalReady && replay.data_sha256 === ''))
-    && textList(replay.assumptions), 'inconsistent replay metadata')
-  if (!internalReady) {
-    requireLab(text(replay.reason) && replay.baseline === null && replay.protected === null, 'unexpected unavailable replay')
+    && (replay.data_sha256 === provenance.data_sha256 || (!internalReady && replay.data_sha256 === '')), 'inconsistent replay metadata')
+  requireLab(textList(replay.assumptions) && replay.assumptions.length > 0, 'invalid replay assumptions')
+  if (internalReady) {
+    requireLab(replay.reason === null, 'ready replay must have no failure reason')
+  } else {
+    requireLab(text(replay.reason) && replay.reason === report.reason && replay.baseline === null && replay.protected === null,
+      'unavailable replay reason or outcome conflicts with evaluation')
   }
   if (report.status === 'ready') {
     requireLab(report.reason === null && replay.status === 'ready' && replay.reason === null, 'inconsistent ready status')

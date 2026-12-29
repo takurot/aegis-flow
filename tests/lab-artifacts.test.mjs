@@ -42,6 +42,38 @@ function bindReport(report, { changedScenario = false, status = report.status } 
   return { bytes, descriptor: replaceEvaluation(descriptor, bytes) }
 }
 
+function intentMetric(overrides = {}) {
+  return {
+    status: 'available', numerator: '1', denominator: '1', reason: null,
+    censored: 0, success_within_horizon: 0, unsuccessful_within_horizon: 1,
+    success_only_after_horizon: 0, baseline_unsuccessful_intents: 0,
+    identity_evidence: 'synthetic request identifier', censored_reason: 'observation ends before horizon',
+    deduplication: 'one count per intent', ...overrides,
+  }
+}
+
+function addIntentPolicy(report, horizon = 10) {
+  report.provenance.scenario.manifest.intent_policy = {
+    horizon_seconds: horizon, retry_interval_seconds: 1, max_attempts: 3,
+    identity_evidence: 'synthetic request identifier',
+  }
+}
+
+function makeBorrowNormal(report, withIds) {
+  for (const run of [report.replay.baseline, report.replay.protected]) {
+    const borrow = run.outcomes[1]
+    borrow.label = 'normal'
+    if (withIds) {
+      borrow.intent_id = 'loan-1'
+      borrow.attempt_id = 'attempt-1'
+    }
+  }
+  const { metrics } = report
+  metrics.attack_borrowed_usd_8 = { baseline: '0', protected: '0' }
+  metrics.attack_prevention = { status: 'N/A', numerator: '0', denominator: '0', reason: 'no baseline attack borrowing' }
+  metrics.observed_transaction_rejection = { status: 'available', numerator: '1', denominator: '1', reason: null }
+}
+
 test('the candidate report binds original ready CLI bytes and exact comparison', async () => {
   const descriptor = parseLabDescriptor(readyBytes)
   const validated = await verifyLabEvaluation(rawEvaluation, descriptor)
@@ -169,6 +201,73 @@ test('attack borrowing metrics must match the validated rows', async () => {
   await assert.rejects(verifyLabEvaluation(bytes, descriptor), /replay.*borrow/u)
 })
 
+test('two accepted copies of the same borrow must have the same valuation', async () => {
+  const report = read(rawEvaluation)
+  Object.assign(report.replay.protected.outcomes[1], { accepted: true, reason: null, borrowed_usd_8: '4000000000' })
+  report.metrics.attack_borrowed_usd_8.protected = '4000000000'
+  report.metrics.attack_prevention.numerator = '1000000000'
+  const { bytes, descriptor } = bindReport(report)
+  await assert.rejects(verifyLabEvaluation(bytes, descriptor), /valuation/u)
+})
+
+test('normal-friction availability and counts follow paired attempts and the observation horizon', async () => {
+  const cases = [
+    report => addIntentPolicy(report),
+    report => {
+      addIntentPolicy(report)
+      makeBorrowNormal(report, false)
+    },
+    report => {
+      addIntentPolicy(report, 11)
+      makeBorrowNormal(report, true)
+    },
+  ]
+  for (const edit of cases) {
+    const report = read(rawEvaluation)
+    edit(report)
+    report.metrics.normal_friction = intentMetric()
+    const { bytes, descriptor } = bindReport(report, { changedScenario: true })
+    await assert.rejects(verifyLabEvaluation(bytes, descriptor), /friction/u)
+  }
+
+  const report = read(rawEvaluation)
+  addIntentPolicy(report)
+  makeBorrowNormal(report, true)
+  report.metrics.normal_friction = intentMetric()
+  const eligible = bindReport(report, { changedScenario: true })
+  assert.equal((await verifyLabEvaluation(eligible.bytes, eligible.descriptor)).comparison.metrics.normal_friction.numerator, '1')
+  report.metrics.normal_friction.numerator = '0'
+  const changed = bindReport(report, { changedScenario: true })
+  await assert.rejects(verifyLabEvaluation(changed.bytes, changed.descriptor), /friction/u)
+
+  addIntentPolicy(report, 11)
+  report.metrics.normal_friction = intentMetric({
+    status: 'N/A', numerator: '0', denominator: '0', reason: 'no fully observed normal intents',
+    censored: 1, unsuccessful_within_horizon: 0,
+  })
+  const censored = bindReport(report, { changedScenario: true })
+  assert.equal((await verifyLabEvaluation(censored.bytes, censored.descriptor)).comparison.metrics.normal_friction.censored, 1)
+})
+
+test('borrow intent identity and retry bounds apply across all labels', async () => {
+  for (const [secondUser, max, expected] of [
+    ['different-user', 3, /intent identity/u],
+    ['alice', 1, /retry policy/u],
+    ['alice', 3, /retry policy/u],
+  ]) {
+    const report = read(rawEvaluation)
+    addIntentPolicy(report)
+    report.provenance.scenario.manifest.intent_policy.max_attempts = max
+    for (const run of [report.replay.baseline, report.replay.protected]) {
+      Object.assign(run.outcomes[1], { intent_id: 'attack-loan', attempt_id: 'attempt-1' })
+      Object.assign(run.outcomes[2], { user: secondUser, kind: 'borrow', label: 'attack', requested_amount: '050000000',
+        intent_id: 'attack-loan', attempt_id: 'attempt-2', borrowed_usd_8: '5000000000' })
+    }
+    const { bytes, descriptor } = bindReport(report, { changedScenario: true })
+    await assert.rejects(verifyLabEvaluation(bytes, descriptor), expected)
+  }
+})
+
 test('no ready comparison for empty, impossible or inconsistent operations', async () => {
   const pairs = report => [report.replay.baseline.outcomes, report.replay.protected.outcomes]
   const cases = [
@@ -186,8 +285,17 @@ test('no ready comparison for empty, impossible or inconsistent operations', asy
     [/amount/u, report => pairs(report).forEach(rows => { rows[3].borrowed_usd_8 = '1' })],
     [/amount/u, report => pairs(report).forEach(rows => { rows[0].requested_amount = '0' })],
     [/amount/u, report => { report.replay.protected.outcomes[1].charge_usd_8 = '1' }],
+    [/amount/u, report => { report.replay.protected.outcomes[0].charge_usd_8 = '1' }],
+    [/amount/u, report => { report.replay.protected.outcomes[2].charge_usd_8 = '1' }],
     [/amount/u, report => { report.replay.baseline.outcomes[0].charge_usd_8 = '1' }],
+    [/reason/u, report => { report.replay.baseline.outcomes[3].reason = 'bucket_exhausted' }],
+    [/reason/u, report => {
+      Object.assign(report.replay.protected.outcomes[0], { accepted: false, reason: 'insufficient_supply' })
+    }],
     [/checkpoint.*hash/u, report => { report.replay.protected.checkpoint.block_hash = 'a'.repeat(64) }],
+    [/checkpoint.*hash/u, report => {
+      for (const run of [report.replay.baseline, report.replay.protected]) run.checkpoint.block_hash = 'a'.repeat(64)
+    }],
   ]
   for (const [expected, edit] of cases) {
     const report = read(rawEvaluation)
@@ -231,7 +339,7 @@ test('unsupported metrics and impossible count rates cannot become available', a
     const report = read(rawEvaluation)
     report.metrics[name] = { status: 'available', numerator, denominator, reason: null }
     const { bytes, descriptor } = bindReport(report)
-    await assert.rejects(verifyLabEvaluation(bytes, descriptor), /metric|rate|N\/A/u)
+    await assert.rejects(verifyLabEvaluation(bytes, descriptor), /friction|metric|rate|N\/A/u)
   }
 })
 
@@ -260,10 +368,18 @@ test('an evaluation HOLD keeps its reason without accepting metrics or a ready r
   for (const [bad, expected] of [
     [{ ...hold, metrics: {} }, /metrics/u],
     [{ ...hold, replay: readyReplay }, /replay/u],
+    [{ ...hold, reason: 'different reason' }, /reason/u],
   ]) {
     const badBytes = encode(bad)
     await assert.rejects(verifyLabEvaluation(badBytes, replaceEvaluation(descriptor, badBytes)), expected)
   }
+})
+
+test('ready reports cannot omit model assumptions', async () => {
+  const report = read(rawEvaluation)
+  report.replay.assumptions = []
+  const { bytes, descriptor } = bindReport(report)
+  await assert.rejects(verifyLabEvaluation(bytes, descriptor), /assumptions/u)
 })
 
 test('a top-level FAILED suppresses an internally ready replay and cannot be published', async () => {

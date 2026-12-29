@@ -86,6 +86,7 @@ async function holdArtifact() {
   const [hold] = candidates
   assert.equal(hold.status, 'hold')
   assert.equal(hold.replay, null)
+  assert.deepEqual(Object.keys(hold.metrics).sort(), ['attack_prevention', 'coverage', 'liquidation_interference', 'normal_friction'])
   for (const row of Object.values(hold.metrics)) {
     assert.equal(row.status, 'hold')
     assert.equal(row.numerator, null)

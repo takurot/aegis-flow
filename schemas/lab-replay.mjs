@@ -1,6 +1,7 @@
 import { digest, fields, requireLab, text, uint } from './lab-json.mjs'
 
 const OPERATIONS = ['supply', 'borrow', 'repay', 'withdraw']
+const RISK_OPERATIONS = ['borrow', 'withdraw']
 const SHARED_OUTCOME_FIELDS = ['block', 'transaction_index', 'log_index', 'timestamp', 'user', 'market',
   'asset', 'kind', 'label', 'intent_id', 'attempt_id', 'requested_amount']
 const U128_MAX = (1n << 128n) - 1n
@@ -124,8 +125,14 @@ function validateOutcome(outcome, baseline) {
     && u128(outcome.charge_usd_8) && u128(outcome.borrowed_usd_8), 'invalid replay outcome amount')
   const borrowed = BigInt(outcome.borrowed_usd_8)
   const charge = BigInt(outcome.charge_usd_8)
+  const canIncreaseRisk = RISK_OPERATIONS.includes(outcome.kind)
   requireLab((outcome.accepted && outcome.kind === 'borrow' ? borrowed > 0n : borrowed === 0n)
-    && ((!baseline && outcome.accepted) || charge === 0n), 'replay outcome amount contradicts execution')
+    && ((!baseline && outcome.accepted && canIncreaseRisk) || charge === 0n), 'replay outcome amount contradicts execution')
+  if (!outcome.accepted) {
+    requireLab((outcome.reason === 'insufficient_supply' && outcome.kind === 'withdraw')
+      || (canIncreaseRisk && (outcome.reason === 'insufficient_collateral' || (!baseline && outcome.reason === 'bucket_exhausted'))),
+      'replay rejection reason contradicts the operation or model')
+  }
   return borrowed
 }
 
@@ -144,7 +151,23 @@ function checkAttempt(outcome, attempts, policy) {
   attempts.add(outcome.attempt_id)
 }
 
-function validateRuns(baseline, protectedRun, report) {
+function recordBorrowIntent(outcome, protectedOutcome, groups, policy) {
+  if (outcome.kind !== 'borrow' || outcome.intent_id === null) return
+  const group = groups.get(outcome.intent_id) ?? []
+  if (group.length > 0) {
+    const first = group[0].baseline
+    const previous = group.at(-1).baseline
+    requireLab(outcome.user === first.user && outcome.market === first.market && outcome.asset === first.asset
+      && outcome.label === first.label && BigInt(outcome.requested_amount) === BigInt(first.requested_amount),
+      'inconsistent borrow intent identity or label')
+    requireLab(group.length < policy.max_attempts && outcome.timestamp - previous.timestamp >= policy.retry_interval_seconds,
+      'borrow intent violates retry policy')
+  }
+  group.push({ baseline: outcome, protected: protectedOutcome })
+  groups.set(outcome.intent_id, group)
+}
+
+function validateRuns(baseline, protectedRun, report, initialHash) {
   const { observation, coverage } = report.metrics
   for (const run of [baseline, protectedRun]) {
     fields(run, ['outcomes', 'checkpoint'], 'replay run')
@@ -153,7 +176,8 @@ function validateRuns(baseline, protectedRun, report) {
     requireLab(run.checkpoint.block === observation.end_block && run.checkpoint.timestamp === observation.end_timestamp,
       'checkpoint disagrees with observation end')
   }
-  requireLab(baseline.checkpoint.block_hash === protectedRun.checkpoint.block_hash, 'replay checkpoint hashes differ')
+  requireLab(baseline.checkpoint.block_hash === protectedRun.checkpoint.block_hash
+    && baseline.checkpoint.block_hash !== initialHash, 'inconsistent replay checkpoint hashes')
   const count = baseline.outcomes.length
   requireLab(count > 0 && count === protectedRun.outcomes.length
     && count === report.provenance.evaluated_operations && count === report.provenance.target_operations
@@ -170,6 +194,7 @@ function recordBorrow(totals, outcome, protectedOutcome, baselineBorrowed, prote
     totals.normal++
     if (!outcome.accepted) totals.normalBaselineRejected++
     else if (!protectedOutcome.accepted) totals.normalExtraRejected++
+    if (outcome.intent_id === null) totals.unidentifiedNormal++
   } else {
     totals.unknown++
   }
@@ -178,14 +203,20 @@ function recordBorrow(totals, outcome, protectedOutcome, baselineBorrowed, prote
 export function validateReadyReplay(replay, report, { initialState, marketSettings, intentPolicy }) {
   const { baseline, protected: protectedRun } = replay
   const { observation } = report.metrics
-  validateRuns(baseline, protectedRun, report)
+  validateRuns(baseline, protectedRun, report, initialState.block_hash)
   const attempts = new Set()
-  const totals = { baselineAttack: 0n, protectedAttack: 0n, normal: 0, normalBaselineRejected: 0, normalExtraRejected: 0, unknown: 0 }
+  const totals = {
+    baselineAttack: 0n, protectedAttack: 0n, normal: 0, normalBaselineRejected: 0, normalExtraRejected: 0,
+    unknown: 0, unidentifiedNormal: 0, borrowIntents: new Map(),
+  }
   for (const [index, outcome] of baseline.outcomes.entries()) {
     const protectedOutcome = protectedRun.outcomes[index]
     const baselineBorrowed = validateOutcome(outcome, true)
     const protectedBorrowed = validateOutcome(protectedOutcome, false)
     requireLab(SHARED_OUTCOME_FIELDS.every(field => outcome[field] === protectedOutcome[field]), 'unpaired replay outcome')
+    if (outcome.kind === 'borrow' && outcome.accepted && protectedOutcome.accepted) {
+      requireLab(baselineBorrowed === protectedBorrowed, 'accepted paired borrow valuation differs between models')
+    }
     requireLab(outcome.block >= observation.start_block && outcome.block <= observation.end_block
       && outcome.timestamp >= initialState.timestamp && outcome.timestamp <= observation.end_timestamp
       && (outcome.block !== observation.end_block || outcome.timestamp === observation.end_timestamp),
@@ -193,6 +224,7 @@ export function validateReadyReplay(replay, report, { initialState, marketSettin
     requireLab(marketSettings.has(marketAsset(outcome)), 'replay outcome has no market/asset setting')
     checkOrdering(baseline.outcomes[index - 1], outcome)
     checkAttempt(outcome, attempts, intentPolicy)
+    recordBorrowIntent(outcome, protectedOutcome, totals.borrowIntents, intentPolicy)
     recordBorrow(totals, outcome, protectedOutcome, baselineBorrowed, protectedBorrowed)
   }
   return totals
