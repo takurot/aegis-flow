@@ -85,7 +85,7 @@ class LedgerTests(unittest.TestCase):
                 source = saved[name]
                 evidence = row['historical_comparison']
                 self.assertEqual(evidence['status'], 'mismatch')
-                self.assertEqual(evidence['report']['path'], str(report.relative_to(ROOT)))
+                self.assertEqual(evidence['report']['path'], report.relative_to(ROOT).as_posix())
                 self.assertEqual(evidence['report']['hash_encoding'], 'raw file bytes')
                 self.assertEqual(evidence['report']['sha256'], hashlib.sha256(raw).hexdigest())
                 self.assertEqual(evidence['runtime_hash_encoding'], 'lowercase hex text without 0x')
