@@ -40,6 +40,12 @@ The USDC price proxy already has a separate full-runtime match. The WETH price a
 
 The user's November 14 response identified no original metadata or build-info location. A new API credential is not the missing datum.
 
+## Public artifact recheck (2026-12-29)
+
+Sourcify returned `runtimeMatch: match` for both targets and the BTC/USD, LINK/USD, and BTC/ETH proxy comparators. Routescan returned identical source text for the WETH price proxy and those three comparators. The responses do not provide an independent deployment build. [WETH Sourcify record](https://sourcify.dev/server/v2/contract/1/0x5f4ec3df9cbd43714fe2740f5e3616155c5b8419) · [USDC Sourcify record](https://sourcify.dev/server/v2/contract/1/0x789190466e21a8b78b8027866cbbdc151542a26c)
+
+Delegated IPFS routing returned HTTP 200 with an empty provider list for each required CID. The public gateway requests did not return either metadata file. These observations apply to the queried endpoints at the time of the check. Both deployment inputs remain missing and #57 stays open. [WETH CID routing response](https://delegated-ipfs.dev/routing/v1/providers/QmR48zpR684GHSuELCcbjBLC6yh1Pic5kduNusFNwGPb7j) · [USDC CID routing response](https://delegated-ipfs.dev/routing/v1/providers/QmYxxXdsaPAxbZ2EW98dk33eJTjRu8bzgSeniad39vdWdf)
+
 ## Restart conditions
 
 Either original metadata JSON for both required CIDs or deployment standard JSON input with build-info can reopen Stage 1. The build records must preserve source keys, unchanged contents, full compiler version, optimizer settings, metadata settings, remappings, and libraries. WETH builds for the same-CID BTC/USD `0xf4030086522a5beea4988f8ca5b36dbc97bee88c`, LINK/USD `0x2c1d072e956affc0d435cb7ac38ef18d24d9127c`, or BTC/ETH `0xdeb288f737066589598e9214e782fa5a8ed689e8` proxies may supply the same missing metadata.
