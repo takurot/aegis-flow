@@ -19,7 +19,7 @@ try:
     configurator = ledger.load_owner('verify-configurator-runtime')
     usdc = ledger.load_owner('verify-usdc-runtime')
     historical = ledger.load_owner('verify-historical-runtime')
-except (OSError, ValueError):
+except (OSError, ValueError, RecursionError):
     STARTUP_FAILED = True
 else:
     STARTUP_FAILED = False
@@ -28,7 +28,7 @@ else:
     FAILURES = (
         ledger.Failure, creation.c.Failure, configurator.c.Failure, usdc.c.Failure,
         historical.Failure, historical.rt.deps.Failure,
-        OSError, ValueError, KeyError, TypeError, IndexError, AttributeError, subprocess.SubprocessError,
+        OSError, ValueError, KeyError, TypeError, IndexError, AttributeError, RecursionError, subprocess.SubprocessError,
     )
 
 

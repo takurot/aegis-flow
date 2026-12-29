@@ -204,8 +204,10 @@ class RuntimeBatchTests(unittest.TestCase):
         self.assertEqual(self.get_rpc.call_count, 32)
 
     def test_rpc_failure_diagnostics_omit_remote_text(self):
-        self.get_rpc.side_effect = batch.deps.Failure('private-credential')
-        self.assert_fails_closed('--live')
+        for error in (batch.deps.Failure('private-credential'), RecursionError('private-credential')):
+            with self.subTest(error=type(error).__name__):
+                self.get_rpc.side_effect = error
+                self.assert_fails_closed('--live')
 
     def test_rejects_missing_duplicate_and_mislabeled_replay_results(self):
         original = self.creation_result
@@ -326,6 +328,9 @@ class RuntimeBatchCLITests(unittest.TestCase):
             pins.unlink()
             self.assert_redacted_failure(self.launch(sandbox))
             pins.write_text('{private-credential')
+            self.assert_redacted_failure(self.launch(sandbox))
+            depth = sys.getrecursionlimit() + 100
+            pins.write_text('[' * depth + ']' * depth)
             self.assert_redacted_failure(self.launch(sandbox))
 
 
