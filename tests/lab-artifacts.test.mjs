@@ -210,6 +210,19 @@ test('two accepted copies of the same borrow must have the same valuation', asyn
   await assert.rejects(verifyLabEvaluation(bytes, descriptor), /valuation/u)
 })
 
+test('same-block accepted borrowing cannot have two valuations', async () => {
+  const report = read(rawEvaluation)
+  for (const run of [report.replay.baseline, report.replay.protected]) {
+    const previous = run.outcomes[1]
+    run.outcomes[2] = { ...previous, transaction_index: previous.transaction_index + 1,
+      accepted: true, reason: null, borrowed_usd_8: '1' }
+  }
+  report.metrics.attack_borrowed_usd_8 = { baseline: '5000000001', protected: '1' }
+  report.metrics.attack_prevention = { ...report.metrics.attack_prevention, numerator: '5000000000', denominator: '5000000001' }
+  const { bytes, descriptor } = bindReport(report)
+  await assert.rejects(verifyLabEvaluation(bytes, descriptor), /valuation/u)
+})
+
 test('normal-friction availability and counts follow paired attempts and the observation horizon', async () => {
   const cases = [
     report => addIntentPolicy(report),
@@ -288,6 +301,7 @@ test('no ready comparison for empty, impossible or inconsistent operations', asy
     [/amount/u, report => { report.replay.protected.outcomes[0].charge_usd_8 = '1' }],
     [/amount/u, report => { report.replay.protected.outcomes[2].charge_usd_8 = '1' }],
     [/amount/u, report => { report.replay.baseline.outcomes[0].charge_usd_8 = '1' }],
+    [/charge/u, report => { report.replay.protected.outcomes[3].charge_usd_8 = '3000000001' }],
     [/reason/u, report => { report.replay.baseline.outcomes[3].reason = 'bucket_exhausted' }],
     [/reason/u, report => {
       Object.assign(report.replay.protected.outcomes[0], { accepted: false, reason: 'insufficient_supply' })
@@ -303,6 +317,19 @@ test('no ready comparison for empty, impossible or inconsistent operations', asy
     const { bytes, descriptor } = bindReport(report)
     await assert.rejects(verifyLabEvaluation(bytes, descriptor), expected)
   }
+})
+
+test('an accepted borrow cannot be charged above its value even below bucket capacity', async () => {
+  const report = read(rawEvaluation)
+  const market = report.provenance.scenario.initial_state.markets[0]
+  market.limiter.capacity_usd_8 = '9000000000'
+  report.provenance.scenario.manifest.initial_state_sha256 = sha256(scenarioBytes(report.provenance.scenario.initial_state))
+  Object.assign(report.replay.protected.outcomes[1], { accepted: true, reason: null,
+    borrowed_usd_8: '5000000000', charge_usd_8: '5000000001' })
+  report.metrics.attack_borrowed_usd_8.protected = '5000000000'
+  report.metrics.attack_prevention.numerator = '0'
+  const { bytes, descriptor } = bindReport(report, { changedScenario: true })
+  await assert.rejects(verifyLabEvaluation(bytes, descriptor), /charge/u)
 })
 
 test('ready inputs bind complete index history, market settings, and originating checkpoint', async () => {
@@ -362,6 +389,7 @@ test('an evaluation HOLD keeps its reason without accepting metrics or a ready r
   hold.status = 'hold'
   hold.reason = reason
   hold.metrics = null
+  hold.provenance.evaluated_operations = 0
   hold.replay = { ...readyReplay, status: 'hold', reason, baseline: null, protected: null }
   const { bytes, descriptor } = bindReport(hold)
   assert.deepEqual(await verifyLabEvaluation(bytes, descriptor), { status: 'hold', reason, comparison: null, downloadBytes: null })
@@ -369,6 +397,7 @@ test('an evaluation HOLD keeps its reason without accepting metrics or a ready r
     [{ ...hold, metrics: {} }, /metrics/u],
     [{ ...hold, replay: readyReplay }, /replay/u],
     [{ ...hold, reason: 'different reason' }, /reason/u],
+    [{ ...hold, provenance: { ...hold.provenance, evaluated_operations: 1 } }, /evaluated operations/u],
   ]) {
     const badBytes = encode(bad)
     await assert.rejects(verifyLabEvaluation(badBytes, replaceEvaluation(descriptor, badBytes)), expected)
@@ -390,6 +419,10 @@ test('a top-level FAILED suppresses an internally ready replay and cannot be pub
   const failed = replaceEvaluation({ ...descriptor, result: { ...descriptor.result, status: 'failed' } }, bytes)
   const result = await verifyLabEvaluation(bytes, parseLabDescriptor(encode(failed)))
   assert.deepEqual(result, { status: 'failed', reason: 'synthetic inconsistency', comparison: null, downloadBytes: null })
+  const missingRun = read(bytes)
+  missingRun.replay.baseline = null
+  const missingRunBytes = encode(missingRun)
+  await assert.rejects(verifyLabEvaluation(missingRunBytes, replaceEvaluation(failed, missingRunBytes)), /replay run/u)
   assert.equal(isPublishableLabArtifact(failed), false)
   const approved = { ...failed.publication, status: 'approved', approval: {
     reference: 'docs/review.json', approved_at_unix: 42,
@@ -402,8 +435,13 @@ test('a FAILED evaluation with an unavailable replay may have no replay digest',
   const ready = read(rawEvaluation)
   const reason = 'validation failed before starting a replay'
   const replay = { ...ready.replay, status: 'failed', reason, data_sha256: '', baseline: null, protected: null }
-  const bytes = encode({ ...ready, status: 'failed', reason, metrics: null, replay })
+  const provenance = { ...ready.provenance, evaluated_operations: 0 }
+  const bytes = encode({ ...ready, status: 'failed', reason, metrics: null, replay, provenance })
   const failed = replaceEvaluation({ ...descriptor, result: { ...descriptor.result, status: 'failed' } }, bytes)
   const result = await verifyLabEvaluation(bytes, parseLabDescriptor(encode(failed)))
   assert.deepEqual(result, { status: 'failed', reason, comparison: null, downloadBytes: null })
+  const claimedReplay = read(bytes)
+  claimedReplay.provenance.evaluated_operations = 1
+  const claimedBytes = encode(claimedReplay)
+  await assert.rejects(verifyLabEvaluation(claimedBytes, replaceEvaluation(failed, claimedBytes)), /evaluated operations/u)
 })

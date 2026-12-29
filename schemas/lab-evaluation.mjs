@@ -1,5 +1,5 @@
 import { digest, fields, requireLab, text, textList, uint } from './lab-json.mjs'
-import { checkpointHeader, quantity, validateReadyReplay, validateReadyScenario } from './lab-replay.mjs'
+import { checkpointHeader, quantity, validateReadyReplay, validateReadyRuns, validateReadyScenario } from './lab-replay.mjs'
 
 const RATIO_STRING = /^(?:0|-?[1-9][0-9]{0,4095})$/u
 
@@ -136,10 +136,13 @@ export function readEvaluationReport(report, expectedStatus, provenance) {
     && (replay.data_sha256 === provenance.data_sha256 || (!internalReady && replay.data_sha256 === '')), 'inconsistent replay metadata')
   requireLab(textList(replay.assumptions) && replay.assumptions.length > 0, 'invalid replay assumptions')
   if (internalReady) {
-    requireLab(replay.reason === null, 'ready replay must have no failure reason')
+    requireLab(replay.reason === null && report.provenance.scenario !== undefined,
+      'ready replay must include scenario provenance and have no failure reason')
+    validateReadyRuns(replay, report.provenance)
   } else {
     requireLab(text(replay.reason) && replay.reason === report.reason && replay.baseline === null && replay.protected === null,
       'unavailable replay reason or outcome conflicts with evaluation')
+    requireLab((report.provenance.evaluated_operations ?? 0) === 0, 'unavailable replay must have zero evaluated operations')
   }
   if (report.status === 'ready') {
     requireLab(report.reason === null && replay.status === 'ready' && replay.reason === null, 'inconsistent ready status')
