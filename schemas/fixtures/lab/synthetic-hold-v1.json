@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "id": "synthetic-hold",
+  "version": 1,
+  "data_kind": "synthetic",
+  "sources": [
+    {
+      "label": "Synthetic HOLD backtest plan",
+      "reference": "schemas/fixtures/synthetic-hold-plan.json",
+      "sha256": "f2cb68f0ccd54bf794f85e8a96110c1ab6099b4b3bb4815c479a8a66bb32713d"
+    }
+  ],
+  "publication": {
+    "status": "candidate",
+    "approval": null,
+    "withdrawal": null,
+    "supersedes": null,
+    "replacement": null
+  },
+  "result": {
+    "type": "backtest_candidate",
+    "status": "hold",
+    "summary": {
+      "candidate_id": "synthetic-hold",
+      "chain_id": 1,
+      "market": "example-pool",
+      "start_unix": null,
+      "end_unix": null,
+      "reasons": [
+        "The synthetic observation window and starting positions are intentionally absent.",
+        "observation files have not been acquired",
+        "data usage and redistribution conditions are unverified",
+        "exact observation period is unselected"
+      ],
+      "assumptions": [
+        "Illustrates a withheld comparison when required inputs are missing."
+      ]
+    },
+    "provenance": {
+      "plan_sha256": "f2cb68f0ccd54bf794f85e8a96110c1ab6099b4b3bb4815c479a8a66bb32713d",
+      "code_sha256": "34b24da12451577d862b9adb216e8d0b2125ac08a3d465f08b5787f8aace3ad6"
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "candidates": [
+    {
+      "id": "synthetic-hold",
+      "kind": "synthetic",
+      "chain_id": 1,
+      "market": "example-pool",
+      "period": { "start_unix": null, "end_unix": null },
+      "sources": ["Synthetic HOLD fixture for the Lab public artifact contract"],
+      "license": null,
+      "inputs": null,
+      "missing": ["The synthetic observation window and starting positions are intentionally absent."],
+      "assumptions": ["Illustrates a withheld comparison when required inputs are missing."]
+    }
+  ]
+}

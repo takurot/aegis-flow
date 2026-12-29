@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "id": "synthetic-demo",
+  "version": 1,
+  "data_kind": "synthetic",
+  "sources": [
+    {
+      "label": "Synthetic replay manifest",
+      "reference": "crates/aegis-sim/examples/replay-manifest.json",
+      "sha256": "57f977c7ec69454df1b1cb103173819832fbc7ffd8e5ca7ac9ea0e14572630e5"
+    },
+    {
+      "label": "Synthetic data",
+      "reference": "crates/aegis-sim/examples/replay-data.json",
+      "sha256": "16e1d130a5a83a4d38c1385dcc0c74a6e3095ef5a7a751a8554602a19e1a339d"
+    }
+  ],
+  "publication": {
+    "status": "candidate",
+    "approval": null,
+    "withdrawal": null,
+    "supersedes": null,
+    "replacement": null
+  },
+  "result": {
+    "type": "evaluation_report",
+    "status": "ready",
+    "artifact": {
+      "path": "synthetic-demo-v1.evaluation.json",
+      "sha256": "66d64df95514cfcd715d0c52843c435d23d0363f46ffcd93c303f300290bd5e4",
+      "byte_length": 12883
+    },
+    "provenance": {
+      "manifest_sha256": "57f977c7ec69454df1b1cb103173819832fbc7ffd8e5ca7ac9ea0e14572630e5",
+      "data_sha256": "16e1d130a5a83a4d38c1385dcc0c74a6e3095ef5a7a751a8554602a19e1a339d",
+      "code_sha256": "34b24da12451577d862b9adb216e8d0b2125ac08a3d465f08b5787f8aace3ad6",
+      "configuration_sha256": "537f928151b28dca49e52070c1c05294a3ca9a796e8725a18784c29a0b4c45d9"
+    }
+  }
+}
