@@ -182,6 +182,91 @@ def metadata_cids(value):
     ]
 
 
+def _metadata_cbor_header(data, offset):
+    kind, argument = divmod(data[offset], 32)
+    offset += 1
+    if argument < 24:
+        return kind, argument, offset
+    width = {24: 1, 25: 2}.get(argument)
+    if width is None or offset + width > len(data):
+        raise ValueError('unsupported or truncated CBOR length')
+    return kind, int.from_bytes(data[offset:offset + width], 'big'), offset + width
+
+
+def _metadata_cbor_item(data, offset):
+    if data[offset] in (0xF4, 0xF5):
+        return data[offset] == 0xF5, offset + 1
+    kind, size, start = _metadata_cbor_header(data, offset)
+    end = start + size
+    if kind not in (2, 3) or end > len(data):
+        raise ValueError('unsupported or truncated CBOR item')
+    item = data[start:end]
+    return (item.decode('utf-8') if kind == 3 else item), end
+
+
+def _metadata_cbor_fields(data):
+    kind, count, offset = _metadata_cbor_header(data, 0)
+    if kind != 5 or count not in (1, 2, 3):
+        raise ValueError('unsupported Solidity metadata map')
+    fields = {}
+    for _ in range(count):
+        key, offset = _metadata_cbor_item(data, offset)
+        if not isinstance(key, str) or key in fields:
+            raise ValueError('invalid Solidity metadata key')
+        fields[key], offset = _metadata_cbor_item(data, offset)
+    if offset != len(data):
+        raise ValueError('extra bytes in Solidity metadata map')
+    return fields
+
+
+def metadata_reference(value):
+    no_trailer = {'kind': 'none', 'value': None, 'trailer_bytes': 0}
+    if len(value) < 4:
+        return no_trailer
+    if len(value) % 2 or re.fullmatch(r'[0-9a-fA-F]{4}', value[-4:]) is None:
+        return {**no_trailer, 'kind': 'unknown'}
+    size = int(value[-4:], 16)
+    trailer_bytes = size + 2
+    if size == 0 or trailer_bytes * 2 > len(value):
+        return no_trailer
+    suffix = value[-trailer_bytes * 2:-4]
+    if suffix[0].lower() not in 'ab':
+        return no_trailer
+
+    unknown = {'kind': 'unknown', 'value': None, 'trailer_bytes': trailer_bytes}
+    try:
+        data = bytes.fromhex(suffix)
+        if len(data) != size:
+            return unknown
+        fields = _metadata_cbor_fields(data)
+    except (IndexError, ValueError):
+        return unknown
+
+    widths = {'ipfs': 34, 'bzzr0': 32, 'bzzr1': 32}
+    if fields.keys() - widths.keys() - {'solc', 'experimental'}:
+        return unknown
+    compiler = fields.get('solc')
+    if ('solc' in fields
+            and not ((isinstance(compiler, bytes) and len(compiler) == 3)
+                     or (isinstance(compiler, str) and compiler))):
+        return unknown
+    if 'experimental' in fields and not isinstance(fields['experimental'], bool):
+        return unknown
+    kinds = fields.keys() & widths.keys()
+    if not kinds and compiler is not None:
+        return {**no_trailer, 'trailer_bytes': trailer_bytes}
+    if len(kinds) != 1:
+        return unknown
+    kind = next(iter(kinds))
+    reference = fields[kind]
+    if not isinstance(reference, bytes) or len(reference) != widths[kind]:
+        return unknown
+    if kind == 'ipfs' and not reference.startswith(b'\x12\x20'):
+        return unknown
+    return {'kind': kind, 'value': base58_encode(reference) if kind == 'ipfs' else reference.hex(),
+            'trailer_bytes': trailer_bytes}
+
+
 def strip_all_metadata(value):
     total = 0
     while True:
@@ -268,6 +353,10 @@ def verify_target(name, target, rpc_url, etherscan_key, cache):
         'metadata_cids': {
             'compiled': metadata_cids(compiled),
             'deployed': metadata_cids(deployed),
+        },
+        'metadata_references': {
+            'compiled': metadata_reference(compiled),
+            'deployed': metadata_reference(deployed),
         },
         'exact_match': exact_match,
         'code_match': code_match,

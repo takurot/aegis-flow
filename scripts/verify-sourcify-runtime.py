@@ -147,6 +147,10 @@ def attempt(address, rpc_url):
             'compiled': rt.metadata_cids(compiled),
             'deployed': rt.metadata_cids(deployed),
         },
+        'metadata_references': {
+            'compiled': rt.metadata_reference(compiled),
+            'deployed': rt.metadata_reference(deployed),
+        },
         'immutable_ranges': immutable_ranges,
         'link_ranges': link_ranges,
     }
