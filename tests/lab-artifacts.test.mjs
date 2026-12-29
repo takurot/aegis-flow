@@ -342,6 +342,9 @@ test('an accepted borrow cannot be charged above its value even below bucket cap
   const report = read(rawEvaluation)
   const market = report.provenance.scenario.initial_state.markets[0]
   market.limiter.capacity_usd_8 = '9000000000'
+  for (const run of [report.replay.baseline, report.replay.protected]) {
+    run.checkpoint.markets[0].limiter.capacity_usd_8 = market.limiter.capacity_usd_8
+  }
   report.provenance.scenario.manifest.initial_state_sha256 = sha256(scenarioBytes(report.provenance.scenario.initial_state))
   Object.assign(report.replay.protected.outcomes[1], { accepted: true, reason: null,
     borrowed_usd_8: '5000000000', charge_usd_8: '5000000001' })
@@ -435,6 +438,26 @@ test('approved reports cannot download inconsistent final checkpoints', async ()
   ]) {
     const report = read(rawEvaluation)
     edit(report.replay.baseline.checkpoint.positions[0])
+    const { bytes, descriptor } = bindReport(report)
+    descriptor.publication.status = 'approved'
+    descriptor.publication.approval = { reference: 'docs/review.json', approved_at_unix: 42 }
+    await assert.rejects(verifyLabEvaluation(bytes, descriptor), expected)
+  }
+})
+
+test('final checkpoints keep scenario settings and share their end-block market data', async () => {
+  for (const [expected, edit] of [
+    [/end-block interest index/u, replay => {
+      replay.baseline.checkpoint.positions[0].debts[0].interest_index = '999999999999999999999999999'
+    }],
+    [/fixed-market configuration/u, replay => { replay.protected.checkpoint.markets[0].limiter.config_version += 1 }],
+    [/fixed-market configuration/u, replay => { replay.protected.checkpoint.markets[0].limiter.duration += 1 }],
+    [/fixed-market configuration/u, replay => { replay.protected.checkpoint.markets[0].limiter.capacity_usd_8 = '3000000001' }],
+    [/fixed-market configuration/u, replay => { replay.protected.checkpoint.markets[0].seasoning_seconds += 1 }],
+    [/end-block checkpoint price/u, replay => { replay.protected.checkpoint.markets[0].prices[0].usd_8 += 1 }],
+  ]) {
+    const report = read(rawEvaluation)
+    edit(report.replay)
     const { bytes, descriptor } = bindReport(report)
     descriptor.publication.status = 'approved'
     descriptor.publication.approval = { reference: 'docs/review.json', approved_at_unix: 42 }

@@ -122,7 +122,7 @@ function validateCheckpointDebt(debt, { market }, timestamp, settings) {
   return key
 }
 
-function validateCheckpointPositions(snapshot, settings, markets) {
+function validateCheckpointPositions(snapshot, settings, markets, endIndices) {
   const owners = new Set()
   const debtBases = new Map()
   let hasClaims = false
@@ -145,16 +145,17 @@ function validateCheckpointPositions(snapshot, settings, markets) {
       requireLab(!debts.has(key), 'duplicate checkpoint debt')
       debts.add(key)
       const basis = BigInt(debt.interest_index)
+      requireLab(endIndices === undefined || basis === endIndices.get(key), 'final debt disagrees with end-block interest index')
       if (basis > (debtBases.get(key) ?? 0n)) debtBases.set(key, basis)
     }
   }
   return { hasClaims, debtBases }
 }
 
-function validateCheckpoint(snapshot, settings) {
+function validateCheckpoint(snapshot, settings, endIndices) {
   requireLab(snapshot.user_limits.length === 0, 'fixed-market checkpoint cannot include user limits')
   const marketCapacities = validateCheckpointMarkets(snapshot, settings)
-  return { marketCapacities, ...validateCheckpointPositions(snapshot, settings, marketCapacities) }
+  return { marketCapacities, ...validateCheckpointPositions(snapshot, settings, marketCapacities, endIndices) }
 }
 
 function validateIndices(indices, settings, { start_block: start, end_block: end }, debtBases) {
@@ -171,10 +172,12 @@ function validateIndices(indices, settings, { start_block: start, end_block: end
     byMarketAsset.set(key, history)
   }
   const expectedCount = BigInt(end) - BigInt(start) + 1n
+  const endIndices = new Map()
   for (const key of settings.keys()) {
     const history = byMarketAsset.get(key)
     requireLab(history !== undefined && BigInt(history.size) === expectedCount, 'missing per-block interest index')
     requireLab(history.get(start) >= (debtBases.get(key) ?? 0n), 'first interest index precedes checkpoint debt basis')
+    endIndices.set(key, history.get(end))
     // Walk only provided entries. Every block is in bounds and unique, so the count proves coverage.
     let previous = 0n
     for (const [, index] of [...history].sort(([a], [b]) => a - b)) {
@@ -182,6 +185,7 @@ function validateIndices(indices, settings, { start_block: start, end_block: end
       previous = index
     }
   }
+  return endIndices
 }
 
 function validateIntentPolicy(policy) {
@@ -208,8 +212,8 @@ export function validateReadyScenario({ scenario, data_sha256: dataHash }, obser
   validateIntentPolicy(manifest.intent_policy)
   const marketSettings = validateSettings(settings)
   const { marketCapacities, hasClaims, debtBases } = validateCheckpoint(initialState, marketSettings)
-  validateIndices(indices, marketSettings, observation, debtBases)
-  return { initialState, marketSettings, marketCapacities, hasClaims, intentPolicy: manifest.intent_policy }
+  const endIndices = validateIndices(indices, marketSettings, observation, debtBases)
+  return { initialState, marketSettings, marketCapacities, endIndices, hasClaims, intentPolicy: manifest.intent_policy }
 }
 
 function validateOutcome(outcome, baseline) {
@@ -310,12 +314,31 @@ function recordBorrow(totals, outcome, protectedOutcome, baselineBorrowed, prote
   }
 }
 
-export function validateReadyReplay(replay, report, { initialState, marketSettings, marketCapacities, hasClaims, intentPolicy }) {
+function validateFinalMarketData(initialState, finalCheckpoints) {
+  const initialMarkets = new Map(initialState.markets.map(market => [market.market, market]))
+  const endPrices = new Map()
+  for (const checkpoint of finalCheckpoints) {
+    for (const market of checkpoint.markets) {
+      const initial = initialMarkets.get(market.market)
+      requireLab(initial && initial.seasoning_seconds === market.seasoning_seconds
+        && ['config_version', 'capacity_usd_8', 'duration'].every(key => market.limiter[key] === initial.limiter[key]),
+        'final checkpoint changes fixed-market configuration')
+      for (const price of market.prices) {
+        requireLab(!endPrices.has(price.asset) || endPrices.get(price.asset) === price.usd_8,
+          'inconsistent end-block checkpoint price')
+        endPrices.set(price.asset, price.usd_8)
+      }
+    }
+  }
+}
+
+export function validateReadyReplay(replay, report, { initialState, marketSettings, marketCapacities, endIndices, hasClaims, intentPolicy }) {
   const { baseline, protected: protectedRun } = replay
   const { observation } = report.metrics
   validateObservation(baseline, protectedRun, report.metrics, initialState.block_hash)
-  validateCheckpoint(baseline.checkpoint, marketSettings)
-  validateCheckpoint(protectedRun.checkpoint, marketSettings)
+  validateCheckpoint(baseline.checkpoint, marketSettings, endIndices)
+  validateCheckpoint(protectedRun.checkpoint, marketSettings, endIndices)
+  validateFinalMarketData(initialState, [baseline.checkpoint, protectedRun.checkpoint])
   requireLab(!hasClaims || !baseline.outcomes.some(outcome => outcome?.kind === 'withdraw'),
     'claim-bearing initial collateral and withdrawal are unsupported in a ready replay')
   const attempts = new Set()
