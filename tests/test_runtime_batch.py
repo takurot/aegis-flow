@@ -7,6 +7,10 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import call, patch
 
@@ -89,8 +93,13 @@ class RuntimeBatchTests(unittest.TestCase):
         self.context.enter_context(patch.dict(os.environ, {'SENTINEL_RPC_URL': RPC_URL}))
 
     def single_result(self, name):
-        row = verifier_row(self.entries[name], 'creation_derived_full_runtime_match')
-        return {**batch.ledger.ANCHOR, **row, 'target': {'target': name, 'address': row['address']}}
+        entry = self.entries[name]
+        row = verifier_row(entry, 'creation_derived_full_runtime_match')
+        return {
+            **batch.ledger.ANCHOR, **row, 'target': {'target': name, 'address': row['address']},
+            'compiled_output_sha256': entry['provenance']['compiled_output_sha256'],
+            'compiled_output_hash_encoding': entry['provenance']['compiled_output_hash_encoding'],
+        }
 
     def historical_input(self, folder, name):
         return runtime(name), {'target': name}, {'provenance': 'historical'}
@@ -196,10 +205,11 @@ class RuntimeBatchTests(unittest.TestCase):
         first, *remaining = original['targets']
         for targets in (
             remaining,
-            [{**first, 'target': remaining[0]['target']}, *remaining],
+            [*original['targets'], first],
             [{**first, 'scope': 'unknown'}, *remaining],
             [{**first, 'status': 'partial'}, *remaining],
             [{**first, 'comparison_runtime_sha256': '0' * 64}, *remaining],
+            [{**first, 'expected_runtime_sha256': '0' * 64, 'comparison_runtime_sha256': '0' * 64}, *remaining],
             [{**first, 'address': '0x' + '12' * 20}, *remaining],
             [{**first, 'runtime_bytes': True}, *remaining],
             [{**first, 'hash_encoding': batch.ledger.HEX_TEXT}, *remaining],
@@ -218,8 +228,30 @@ class RuntimeBatchTests(unittest.TestCase):
         }
         self.assert_fails_closed()
         self.usdc_verify.return_value = usdc_report
-        self.load_historical.side_effect = lambda folder, name: (b'bad', {}, {})
+        self.load_historical.side_effect = lambda folder, name: (bytes(len(runtime(name))), {}, {})
         self.assert_fails_closed()
+
+    def test_linked_verifiers_must_prove_pinned_compiler_output(self):
+        for name, verifier in (('configurator', self.configurator_verify), ('USDC', self.usdc_verify)):
+            original = verifier.return_value
+            for field, value in (('compiled_output_sha256', '0' * 64),
+                                 ('compiled_output_hash_encoding', 'raw bytes')):
+                with self.subTest(name=name, field=field):
+                    verifier.return_value = {**original, field: value}
+                    try:
+                        self.assert_fails_closed()
+                    finally:
+                        verifier.return_value = original
+
+    def test_cast_keccak_receives_only_noncredential_environment(self):
+        digest = '0x' + '22' * 32
+        with patch.object(batch.deps, '_keccak', None), \
+                patch.object(batch.deps.shutil, 'which', return_value='/fake/cast'), \
+                patch.object(batch.deps.subprocess, 'check_output', return_value=digest + '\n') as run:
+            self.assertEqual(batch.deps.keccak_hex(b'sample'), digest)
+        run.assert_called_once_with(
+            ['/fake/cast', 'keccak', '0x73616d706c65'], text=True,
+            env={'PATH': os.environ.get('PATH', '/usr/bin:/bin'), 'LANG': 'C.UTF-8'})
 
     def test_compiler_errors_from_distinct_verifiers_are_sanitized(self):
         for owner, mocked in (
@@ -234,6 +266,38 @@ class RuntimeBatchTests(unittest.TestCase):
                     self.assert_fails_closed()
                 finally:
                     mocked.side_effect = original
+
+
+class RuntimeBatchCLITests(unittest.TestCase):
+    def launch(self, root, *args):
+        return subprocess.run([sys.executable, '-B', str(root / 'scripts/verify-runtime-batch.py'), *args],
+                              capture_output=True, text=True, cwd=root, timeout=15)
+
+    def assert_redacted_failure(self, result):
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, '')
+        self.assertIn('runtime batch verification failed', result.stderr)
+        self.assertNotIn('private-credential', result.stderr)
+        self.assertNotIn('Traceback', result.stderr)
+
+    def test_usage_is_redacted_and_status_two_is_reserved_for_hold(self):
+        for args in (('--rpc-env',), ('--live', RPC_URL)):
+            with self.subTest(args=args):
+                self.assert_redacted_failure(self.launch(ROOT, *args))
+        help_text = self.launch(ROOT, '--help')
+        self.assertEqual(help_text.returncode, 0)
+        self.assertIn('--rpc-env', help_text.stdout)
+        self.assertEqual(help_text.stderr, '')
+
+    def test_missing_or_malformed_compiler_pins_fail_without_traceback(self):
+        with TemporaryDirectory(prefix='runtime-batch-private-credential-') as folder:
+            sandbox = Path(folder)
+            shutil.copytree(ROOT / 'scripts', sandbox / 'scripts', ignore=shutil.ignore_patterns('__pycache__'))
+            pins = sandbox / 'scripts/runtime-compiler-pins.json'
+            pins.unlink()
+            self.assert_redacted_failure(self.launch(sandbox))
+            pins.write_text('{private-credential')
+            self.assert_redacted_failure(self.launch(sandbox))
 
 
 if __name__ == '__main__':

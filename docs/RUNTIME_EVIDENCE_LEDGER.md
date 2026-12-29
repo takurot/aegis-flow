@@ -18,7 +18,7 @@ python3 -B -m unittest discover -s tests -p test_runtime_evidence_ledger.py -v
 
 ## 一括再生と固定ブロック照合
 
-[`verify-runtime-batch.py`](../scripts/verify-runtime-batch.py) は、証拠台帳の対象を既存の検証器で再実行する。[固定コンパイラの準備](RUNTIME_BUILD_INPUTS.md)と Foundry の `cast` を用意し、リポジトリルートから実行する。
+[`verify-runtime-batch.py`](../scripts/verify-runtime-batch.py) は、証拠台帳の対象を既存の検証器で再実行する。Foundry の `cast` と、solc JS `0.8.19`、`0.8.10`、`0.7.6`、`0.6.6` の固定版を用意する。各版の依存パッケージと旧版用の補助ファイルは [CI の準備手順](../.github/workflows/ci.yml) の `Install pinned offline compiler inputs` に従い、`/tmp/aegis-solcjs-<version>/node_modules` に置く。CI は補足検証用の `0.6.12` も準備する。リポジトリルートから実行する。
 
 ```sh
 python3 -B scripts/verify-runtime-batch.py > /tmp/aegis-runtime-batch.json
@@ -30,13 +30,13 @@ python3 -B scripts/verify-runtime-batch.py > /tmp/aegis-runtime-batch.json
 python3 -B scripts/verify-runtime-batch.py --live > /tmp/aegis-runtime-batch-live.json
 ```
 
-`--live` は環境変数 `SENTINEL_RPC_URL` の読み取り専用 archive RPC を使う。設定ファイルの指定には `--rpc-env <path>` を使う。読み取り前後に Ethereum chain 1 のブロック `19000000` の hash を照合し、25論理対象と別枠の Pool ライブラリ7件を `eth_getCode` で確認する。再ビルド済みの対象は全ランタイムの raw bytes SHA-256 と長さを比較する。HOLD 対象は保存済みのデプロイコードの小文字 hex テキスト SHA-256 と長さだけを照合する。この場合の `live.status: snapshot_match` は、オフライン再ビルドの HOLD を解消しない。
+`--live` は環境変数 `SENTINEL_RPC_URL` の読み取り専用 archive RPC を使う。`--rpc-env <path>` 単独でもライブ照合を有効にする。環境変数に空でない値があれば、その値を設定ファイルより優先する。読み取り前後に Ethereum chain 1 のブロック `19000000` の hash を照合し、25論理対象と別枠の Pool ライブラリ7件を `eth_getCode` で確認する。再ビルド済みの対象は全ランタイムの raw bytes SHA-256 と長さを比較する。HOLD 対象は保存済みのデプロイコードの小文字 hex テキスト SHA-256 と長さだけを照合する。この場合の `live.status: snapshot_match` は、オフライン再ビルドの HOLD を解消しない。
 
 | 終了コード | 意味 |
 | --- | --- |
 | `0` | 指定した検証範囲の全件が一致 |
 | `2` | 検証を完走し、一部のコンパイラ入力は HOLD。JSON を出力する |
-| `1` | 入力・コンパイル・RPC・比較のいずれかで失敗。成功レポートの JSON は出力しない |
+| `1` | 引数、入力、コンパイル、RPC、または比較のエラー。レポート JSON の出力はない |
 
 GitHub の `CI` は PR と push でオフライン検証を実行する。`main` の `CI` を手動実行すると、リポジトリの `SENTINEL_RPC_URL` を使ってライブ照合も行う。両モードの完走時は `runtime-verification` アーティファクトに JSON を保存する。現状の完走コードは `2` で、25件の全バイト再現は保留。
 

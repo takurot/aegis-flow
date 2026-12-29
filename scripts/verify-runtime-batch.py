@@ -10,22 +10,26 @@ import sys
 
 
 ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location('runtime_evidence_ledger', ROOT / 'scripts/runtime-evidence-ledger.py')
-ledger = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(ledger)
-
-creation = ledger.load_owner('verify-creation-runtime')
-configurator = ledger.load_owner('verify-configurator-runtime')
-usdc = ledger.load_owner('verify-usdc-runtime')
-historical = ledger.load_owner('verify-historical-runtime')
-deps = ledger.deps
-require = ledger.require
 RAW_BYTES = 'raw bytes'
-FAILURES = (
-    ledger.Failure, creation.c.Failure, configurator.c.Failure, usdc.c.Failure,
-    historical.Failure, historical.rt.deps.Failure,
-    OSError, ValueError, KeyError, TypeError, IndexError, AttributeError, subprocess.SubprocessError,
-)
+try:
+    spec = importlib.util.spec_from_file_location('runtime_evidence_ledger', ROOT / 'scripts/runtime-evidence-ledger.py')
+    ledger = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ledger)
+    creation = ledger.load_owner('verify-creation-runtime')
+    configurator = ledger.load_owner('verify-configurator-runtime')
+    usdc = ledger.load_owner('verify-usdc-runtime')
+    historical = ledger.load_owner('verify-historical-runtime')
+except (OSError, ValueError):
+    STARTUP_FAILED = True
+else:
+    STARTUP_FAILED = False
+    deps = ledger.deps
+    require = ledger.require
+    FAILURES = (
+        ledger.Failure, creation.c.Failure, configurator.c.Failure, usdc.c.Failure,
+        historical.Failure, historical.rt.deps.Failure,
+        OSError, ValueError, KeyError, TypeError, IndexError, AttributeError, subprocess.SubprocessError,
+    )
 
 
 def index_rows(rows):
@@ -76,6 +80,10 @@ def replay_runtimes(root, targets, libraries):
         require(identity['target'] == name, 'runtime verifier target differs')
         entry = targets[name]
         require(entry['status'] == 'current_full_byte_evidence', 'unexpected linked runtime target')
+        provenance = entry['provenance']
+        require(report['compiled_output_sha256'] == provenance['compiled_output_sha256']
+                and report['compiled_output_hash_encoding'] == provenance['compiled_output_hash_encoding'],
+                'linked runtime compiler output differs')
         replayed.append(replay_result({**report, 'address': identity['address']}, entry,
                                       'creation_derived_full_runtime_match'))
 
@@ -155,11 +163,19 @@ def verify(root, rpc=None):
     }
 
 
+class ArgumentParser(argparse.ArgumentParser):
+    def error(self, message):
+        self.exit(1, 'runtime batch verification failed: invalid arguments, use --help\n')
+
+
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = ArgumentParser(description=__doc__)
     parser.add_argument('--live', action='store_true', help='read Ethereum using SENTINEL_RPC_URL')
     parser.add_argument('--rpc-env', type=Path, help='enable live reads from an optional RPC config file')
     args = parser.parse_args(argv)
+    if STARTUP_FAILED:
+        print('runtime batch verification failed: missing or invalid verifier inputs', file=sys.stderr)
+        return 1
     try:
         rpc = None
         if args.live or args.rpc_env is not None:

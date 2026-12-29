@@ -99,10 +99,18 @@ jobs:
           if not result.wasSuccessful() or not result.testsRun or result.skipped:
               raise SystemExit('historical runtime tests must run without skips')
           PY
+      - name: Select runtime verification mode
+        id: runtime_mode
+        run: |
+          live=false
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$GITHUB_REF" = refs/heads/main ]; then
+            live=true
+          fi
+          printf 'live=%s\n' "$live" >> "$GITHUB_OUTPUT"
       - name: Run fixed-block runtime verification
         env:
-          AEGIS_RUNTIME_LIVE: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
-          SENTINEL_RPC_URL: ${{ (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') && secrets.SENTINEL_RPC_URL || '' }}
+          AEGIS_RUNTIME_LIVE: ${{ steps.runtime_mode.outputs.live }}
+          SENTINEL_RPC_URL: ${{ steps.runtime_mode.outputs.live == 'true' && secrets.SENTINEL_RPC_URL || '' }}
         run: |
           args=()
           if [[ "$AEGIS_RUNTIME_LIVE" == true ]]; then
