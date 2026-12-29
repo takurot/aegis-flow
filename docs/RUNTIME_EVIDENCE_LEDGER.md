@@ -38,7 +38,7 @@ python3 -B scripts/verify-runtime-batch.py --live > /tmp/aegis-runtime-batch-liv
 | `2` | 検証を完走し、一部のコンパイラ入力は HOLD。JSON を出力する |
 | `1` | 引数、入力、コンパイル、RPC、または比較のエラー。レポート JSON の出力はない |
 
-GitHub の `CI` は PR と push でオフライン検証を実行する。`main` の `CI` を手動実行すると、リポジトリの `SENTINEL_RPC_URL` を使ってライブ照合も行う。両モードの完走時は `runtime-verification` アーティファクトに JSON を保存する。現状の完走コードは `2` で、25件の全バイト再現は保留。
+GitHub の `CI` は PR と `main` への push でオフライン検証を実行する。`main` の `CI` を手動実行すると、リポジトリの `SENTINEL_RPC_URL` を使ってライブ照合も行う。両モードの完走時は `runtime-verification` アーティファクトに JSON を保存する。現状の完走コードは `2` で、25件の全バイト再現は保留。
 
 ## 保存報告の更新
 
