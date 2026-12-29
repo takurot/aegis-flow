@@ -37,7 +37,7 @@ export SENTINEL_RPC_URL='https://endpoint.example/token/'
 - 成果物: [`forks/aave-v3-dependencies-19000000.json`](../forks/aave-v3-dependencies-19000000.json)、[`forks/aave-v3-pool-entrypoints-19000000.json`](../forks/aave-v3-pool-entrypoints-19000000.json)、[`forks/aave-v3-token-entrypoints-19000000.json`](../forks/aave-v3-token-entrypoints-19000000.json)。
 - 解決: `getExecutorSettingsByAccessControl` を Governance proxy に対して呼ぶことで、Level 1 Executor `0x5300…` / delay 1 day、Level 2 Executor `0x17dd…` / delay 7 days を確認。`ExecutorSet` logs と最新 payload (access level 1 / delay 1 day / grace 7 days) も一致。ACL role holder は Etherscan `RoleGranted`/`RoleRevoked` logs と `hasRole` で列挙。未命名だった `0xd1d2…` は **`ISOLATED_COLLATERAL_SUPPLIER`** と特定し、V2 proposal 213 の grant 元を確認した。
 - 解決: payload 43 `AaveV3Ethereum_Patch_20240104` が実行済みで、`setPoolImpl(NEW_POOL_IMPL=0x5FA…)` により固定 block の Pool implementation を設定したことを確認。
-- 未解決: 11 targets の full exact metadata/immutable/link（Sourcify partial、IPFS metadata 取得不可）。
+- 2026-11-04 時点の未解決事項は依存先のメタデータとバインディング。現行の対象別判定は[オフライン証拠台帳](RUNTIME_EVIDENCE_LEDGER.md)を参照。
 
 ## 保護あり PoC の範囲
 
@@ -87,11 +87,13 @@ baseline の 10 テストは無変更 Aave V3 の直接/委任借入、flash 可
 
 ## 未達と次のゲート
 
-- Pool本体とリンク先7ライブラリは SolcJS 0.8.19 / optimizer 200 / Paris / metadata hash none で再ビルドし、runtime全体の一致を確認した。APIが返したPoolのconstructor引数は不一致だったため採用していない。Provider immutable は対象ブロックの実値に拘束した。依存 token/oracle/proxy の source 存在は取得したが、exact runtime 再ビルドは Pool + 7 ライブラリ以外未実施。USDC は EIP-1967 ではない custom slot の proxy であり、slot=0 を implementation 不在と解釈しない。
-- 保護 PoC はローカル fork の研究実装で、実市場のガバナンス承認・本番 upgrade・公開チェーンへの送信を行っていない。Provider owner / ACL admin / Executor owner / Governance proxy admin / Level 1 delay / ACL role holder / `ISOLATED_COLLATERAL_SUPPLIER` grant 元は確認したが、依存先 full exact runtime（metadata/immutable/link 値）は未検証。
+- [オフライン証拠台帳](RUNTIME_EVIDENCE_LEDGER.md)には、25論理対象中18件の固定ブロックに対する全バイト比較が残っている。内訳は現行15件と、別入力でオフライン再生した歴史的3件。Pool の7ライブラリは別枠。残る7件は元デプロイ資料が不足し、[#44](https://github.com/takurot/aegis-flow/issues/44) の25件全比較とライブ照合は保留。
+- [手動 live-fork workflow](https://github.com/takurot/aegis-flow/actions/runs/43583807326) は 2026-11-14 10:08 UTC に `a529c9ec152f6499252c0e6ed4456df7d8bb079d` で起動し、固定ブロック照合と両テスト群を必須にしたジョブが成功した。結果はそのコミットの WETH 担保・USDC 可変負債 PoC に対応する。
+- Pool本体とリンク先7ライブラリは SolcJS 0.8.19 / optimizer 200 / Paris / metadata hash none で再ビルドし、runtime全体の一致を確認した。APIが返したPoolのconstructor引数は不一致だったため採用していない。Provider immutable は対象ブロックの実値に拘束した。依存 token・oracle・proxy の再ビルドはオフライン証拠台帳の対象別判定を参照。USDC は EIP-1967 ではない custom slot の proxy であり、slot=0 を implementation 不在と解釈しない。
+- 保護 PoC はローカル fork の研究実装で、実市場のガバナンス承認・本番 upgrade・公開チェーンへの送信を行っていない。Provider owner / ACL admin / Executor owner / Governance proxy admin / Level 1 delay / ACL role holder / `ISOLATED_COLLATERAL_SUPPLIER` grant 元は確認したが、未再現の依存先は引き続き #44 で追跡する。
 - aToken 移転・permit 供給・eMode・stable rate・mode=0/simple flash・bridge・adapter・再入の全組合せは、拒否または未対応として記録した。拒否を「保護完了」と扱わない。本番で必要な経路は別途、追跡または明示的な市場適用外の根拠が必要である。
 - 汚染 claim の比例配賦・解除・重複通知・誤通知の訂正（#9）、複数資産・コリドー・料金・連続回復（#17/#31）、隔離と証明例外は未実装。
-- 次は metadata/immutable/link の full exact 再現、本番 upgrade/migration 経路、必要な移転経路の追跡または適用外判断、人間の独立監査、手動 live-fork workflow の GitHub 実行が必要。[#8 合格条件](MARKET_INTEGRATION.md)を維持し、成功した市場保護として後続ゲートを解放しない。
+- 残る条件は、依存先の全バイト再現と固定ブロックの照合、本番 upgrade・migration 経路、必要な移転経路の追跡または適用外判断、人間の独立監査。[#8 合格条件](MARKET_INTEGRATION.md)を維持し、成功した市場保護として後続ゲートを解放しない。
 
 ## ソース照合の再実行
 
@@ -114,4 +116,4 @@ Etherscan は API key なしでは HTTP 403、Sourcify の full/partial match �
 5. 独立レビュー: 別エージェントで保護 PoC、runner、文書、差分を確認し、M1–M5 を修正・再検証した。残る Low の未検証を記録する。
 6. 納品: この部分成果は #8 を close しない。PR の状態、CI と実 fork の証跡をそれぞれ確認する。
 
-通常 CI は Python の失敗系、fork suite のコンパイルと形式のみを検証し、live fork PASS を主張しない。`Market baseline and protected fork (opt-in)` は手動起動し、repository secret `SENTINEL_RPC_URL` が必要。未設定なら失敗する。ローカル設定を GitHub へ自動転送しない。この worktree のローカル実行は、手動 GitHub workflow の実行を意味しない。
+通常 CI は Python の失敗系、fork suite のコンパイルと形式のみを検証し、live fork PASS を主張しない。`Market baseline and protected fork (opt-in)` は手動起動し、repository secret `SENTINEL_RPC_URL` が必要。未設定なら失敗する。ローカル設定を GitHub へ自動転送しない。手動実行の記録は上記の対象コミットに対応する。
