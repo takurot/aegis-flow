@@ -98,7 +98,8 @@ def keccak_hex(data):
     cast = shutil.which('cast')
     if cast is None:
         raise Failure('pycryptodome or cast is required for keccak')
-    return subprocess.check_output([cast, 'keccak', '0x' + data.hex()], text=True).strip()
+    env = {'PATH': os.environ.get('PATH', '/usr/bin:/bin'), 'LANG': 'C.UTF-8'}
+    return subprocess.check_output([cast, 'keccak', '0x' + data.hex()], text=True, env=env).strip()
 
 
 def selector(signature):

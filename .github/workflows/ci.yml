@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -85,34 +86,60 @@ jobs:
         run: python3 -m unittest discover -s tests -p test_runtime_build_inputs.py -v
       - name: Verify creation identities and canonical constructor ABI
         run: python3 -m unittest discover -s tests -p test_creation_runtime.py -v
-      - name: Replay thirteen creation-derived targets and seven Pool libraries offline
-        run: python3 scripts/verify-creation-runtime.py --output "$RUNNER_TEMP/creation-runtime.json"
-      - name: Verify Configurator original metadata and postcompile links offline
+      - name: Test Configurator, USDC, and historical replay verification
         run: |
           python3 -m unittest discover -s tests -p test_configurator_runtime.py -v
-          python3 scripts/verify-configurator-runtime.py --output "$RUNNER_TEMP/configurator-runtime.json"
-      - name: Verify USDC original metadata and postcompile links offline
-        run: |
           python3 -m unittest discover -s tests -p test_usdc_runtime.py -v
-          python3 scripts/verify-usdc-runtime.py --output "$RUNNER_TEMP/usdc-runtime.json"
-      - name: Verify three historical runtime targets offline
-        shell: bash
-        run: |
           command -v cast
-          python3 - <<'PYTHON'
+          python3 - <<'PY'
           import unittest
 
           suite = unittest.defaultTestLoader.discover('tests', pattern='test_historical_runtime.py')
           result = unittest.TextTestRunner(verbosity=2).run(suite)
           if not result.wasSuccessful() or not result.testsRun or result.skipped:
               raise SystemExit('historical runtime tests must run without skips')
-          PYTHON
-          for target in provider governance_proxy_admin USDC_price_source; do
-            output="$RUNNER_TEMP/$target-historical-runtime.json"
-            python3 scripts/runtime-build-inputs.py replay \
-              "forks/historical-runtime-inputs/$target-bundle.json" --output "$output"
-            python3 scripts/verify-historical-runtime.py "$target" "$output"
-          done
+          PY
+      - name: Select runtime verification mode
+        id: runtime_mode
+        run: |
+          live=false
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$GITHUB_REF" = refs/heads/main ]; then
+            live=true
+          fi
+          printf 'live=%s\n' "$live" >> "$GITHUB_OUTPUT"
+      - name: Run fixed-block runtime verification
+        env:
+          AEGIS_RUNTIME_LIVE: ${{ steps.runtime_mode.outputs.live }}
+          SENTINEL_RPC_URL: ${{ steps.runtime_mode.outputs.live == 'true' && secrets.SENTINEL_RPC_URL || '' }}
+        run: |
+          args=()
+          if [[ "$AEGIS_RUNTIME_LIVE" == true ]]; then
+            args+=(--live)
+          fi
+          report="$RUNNER_TEMP/runtime-verification.json"
+          verification_exit=0
+          python3 -B scripts/verify-runtime-batch.py "${args[@]}" > "$report" || verification_exit=$?
+          case "$verification_exit" in
+            0|2) ;;
+            *) exit "$verification_exit" ;;
+          esac
+          python3 - "$report" "$AEGIS_RUNTIME_LIVE" <<'PY'
+          import json
+          from pathlib import Path
+          import sys
+
+          report = json.loads(Path(sys.argv[1]).read_bytes())
+          if report['live_requested'] != (sys.argv[2] == 'true'):
+              raise SystemExit('runtime report does not match the requested mode')
+          summary = report['summary']
+          print(json.dumps({'status': report['status'], **summary}, sort_keys=True))
+          PY
+      - name: Upload fixed-block runtime verification report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: runtime-verification
+          path: ${{ runner.temp }}/runtime-verification.json
+          if-no-files-found: error
       - run: forge fmt --check
       - run: forge build
       - run: forge test

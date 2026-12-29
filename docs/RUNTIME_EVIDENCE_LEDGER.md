@@ -16,6 +16,30 @@ python3 -B -m unittest discover -s tests -p test_runtime_evidence_ledger.py -v
 
 現行行の `provenance` は、元報告にある compiler・source/build・作成時の記録・constructor/immutable/link の由来を表す。個別資料の `sha256` はファイルの raw bytes、runtime SHA-256 は JSON から復号した bytecode、metadata CID は IPFS の識別子であり、相互に置き換えない。#54 の bundle metadata は入力側の記録で、比較コードから観察した CID を、原 metadata の独立認証には使わない。台帳は保存資料と報告の整合性を確認するだけで、Keccak、作成追跡、compiler の再実行による認証は既存 verifier に委ねる。`not_applicable`（現行報告で適用なし）、`not_retained`（歴史的報告）、`unresolved`（保留）を区別する。
 
+## 一括再生と固定ブロック照合
+
+[`verify-runtime-batch.py`](../scripts/verify-runtime-batch.py) は、証拠台帳の対象を既存の検証器で再実行する。Foundry の `cast` と、solc JS `0.8.19`、`0.8.10`、`0.7.6`、`0.6.12`、`0.6.6` の固定版を用意する。各版の依存パッケージと旧版用の補助ファイルは [CI の準備手順](../.github/workflows/ci.yml) の `Install pinned offline compiler inputs` に従い、`/tmp/aegis-solcjs-<version>/node_modules` に置く。リポジトリルートから実行する。
+
+```sh
+python3 -B scripts/verify-runtime-batch.py > /tmp/aegis-runtime-batch.json
+```
+
+既存入力から18件のランタイムと別枠の Pool ライブラリ7件をオフラインで再ビルドする。未解決の7件には `offline.status: hold` と不足資料を記録する。既定では `live.status: not_requested` となる。
+
+```sh
+python3 -B scripts/verify-runtime-batch.py --live > /tmp/aegis-runtime-batch-live.json
+```
+
+`--live` は環境変数 `SENTINEL_RPC_URL` の読み取り専用 HTTPS archive RPC を使う。`--rpc-env <path>` 単独でもライブ照合を有効にする。設定ファイルには `SENTINEL_RPC_URL` の代入、コメント、空行だけを記載できる。環境変数に空でない値があれば、その値を設定ファイルより優先する。読み取り前後に Ethereum chain 1 のブロック `19000000` の hash を照合し、25論理対象と別枠の Pool ライブラリ7件を `eth_getCode` で確認する。再ビルド済みの対象は全ランタイムの raw bytes SHA-256 と長さを比較する。HOLD 対象は保存済みのデプロイコードの小文字 hex テキスト SHA-256 と長さだけを照合する。この場合の `live.status: snapshot_match` は、オフライン再ビルドの HOLD を解消しない。
+
+| 終了コード | 意味 |
+| --- | --- |
+| `0` | 指定した検証範囲の全件が一致 |
+| `2` | 検証を完走し、一部のコンパイラ入力は HOLD。JSON を出力する |
+| `1` | 引数、入力、コンパイル、RPC、または比較のエラー。レポート JSON の出力はない |
+
+GitHub の `CI` は PR と `main` への push でオフライン検証を実行する。`main` の `CI` を手動実行すると、リポジトリの `SENTINEL_RPC_URL` を使ってライブ照合も行う。両モードの完走時は `runtime-verification` アーティファクトに JSON を保存する。現状の完走コードは `2` で、25件の全バイト再現は保留。
+
 ## 保存報告の更新
 
 台帳は6本のトップレベル保存報告（依存対象、creation、Configurator、USDC V2.2、旧 Sourcify、旧 Source API）を、[`REPORT_SHA256`](../scripts/runtime-evidence-ledger.py) で固定する。解析する前に同じ raw bytes を照合するため、書式だけの変更も拒否する。これはレビュー済みスナップショットへの一致確認であり、署名・取得元認証・再生の代替ではない。報告と固定値の双方を変更できる場合の真正性も保証しない。
