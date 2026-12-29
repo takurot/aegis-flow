@@ -1,0 +1,30 @@
+name: Lab artifacts
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  lab-artifacts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - run: rustup show active-toolchain
+      - name: Regenerate and compare Lab candidates with the pinned simulator
+        run: node scripts/generate-lab-artifacts.mjs --check
+      - name: Test the browser-compatible contract
+        run: >-
+          node --test --experimental-test-coverage
+          --test-coverage-include='schemas/*.mjs' --test-coverage-lines=80
+          tests/lab-artifact*.test.mjs

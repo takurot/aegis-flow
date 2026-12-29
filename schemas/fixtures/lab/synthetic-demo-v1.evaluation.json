@@ -1,0 +1,432 @@
+{
+  "status": "ready",
+  "reason": null,
+  "provenance": {
+    "code_scope": "aegis-sim sources, workspace/package manifests, Cargo.lock and rust-toolchain.toml",
+    "code_sha256": "34b24da12451577d862b9adb216e8d0b2125ac08a3d465f08b5787f8aace3ad6",
+    "configuration_sha256": "537f928151b28dca49e52070c1c05294a3ca9a796e8725a18784c29a0b4c45d9",
+    "data_sha256": "16e1d130a5a83a4d38c1385dcc0c74a6e3095ef5a7a751a8554602a19e1a339d",
+    "evaluated_operations": 4,
+    "manifest_sha256": "57f977c7ec69454df1b1cb103173819832fbc7ffd8e5ca7ac9ea0e14572630e5",
+    "package_version": "0.1.0",
+    "randomness": "none; observed attempts only",
+    "scenario": {
+      "initial_state": {
+        "block": 9,
+        "block_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "markets": [
+          {
+            "limiter": {
+              "capacity_usd_8": "3000000000",
+              "config_version": 1,
+              "duration": 600,
+              "epoch_start": 0,
+              "mode": "fixed",
+              "used_usd_8": "0"
+            },
+            "market": "example-pool",
+            "pending_changes": [],
+            "prices": [
+              {
+                "asset": "example-usdt",
+                "block": 9,
+                "usd_8": 100000000
+              }
+            ],
+            "seasoning_seconds": 7200,
+            "settings": [
+              {
+                "asset": "example-usdt",
+                "decimals": 6,
+                "liquidation_threshold_bps": 8000,
+                "ltv_bps": 7500,
+                "market": "example-pool"
+              }
+            ]
+          }
+        ],
+        "positions": [],
+        "timestamp": 90,
+        "user_limits": []
+      },
+      "interest_indices": [
+        {
+          "asset": "example-usdt",
+          "block": 10,
+          "index": "1000000000000000000000000000",
+          "market": "example-pool"
+        },
+        {
+          "asset": "example-usdt",
+          "block": 11,
+          "index": "1000000000000000000000000000",
+          "market": "example-pool"
+        }
+      ],
+      "manifest": {
+        "chain_id": 1,
+        "checkpoint_source": "explicit synthetic empty positions",
+        "data_sha256": "16e1d130a5a83a4d38c1385dcc0c74a6e3095ef5a7a751a8554602a19e1a339d",
+        "end_block": 11,
+        "finalized_block": 11,
+        "initial_state_sha256": "3a0bac34cd940876fceea102ef25a333492e24920eff71dd5c9691d9a1e5775e",
+        "intent_policy": null,
+        "label_source": "synthetic example",
+        "missing": [],
+        "retrieved_at": 120,
+        "schema_version": 2,
+        "source": "synthetic example",
+        "start_block": 10
+      },
+      "price_policy": "supplied block-specific prices; no interpolation",
+      "retry_policy": "observed attempts only; no synthetic retries",
+      "settings": [
+        {
+          "asset": "example-usdt",
+          "decimals": 6,
+          "liquidation_threshold_bps": 8000,
+          "ltv_bps": 7500,
+          "market": "example-pool"
+        }
+      ]
+    },
+    "seed": null,
+    "target_operations": 4
+  },
+  "metrics": {
+    "attack_borrowed_usd_8": {
+      "baseline": "5000000000",
+      "protected": "0"
+    },
+    "attack_prevention": {
+      "denominator": "5000000000",
+      "numerator": "5000000000",
+      "reason": null,
+      "status": "available"
+    },
+    "coverage": {
+      "denominator": "4",
+      "numerator": "4",
+      "reason": null,
+      "status": "available"
+    },
+    "coverage_scope": "supplied canonical requests only; source-chain completeness is not established",
+    "interpretation": "exact numerator/denominator ratios; no randomized retries or adaptive behavior; no real-incident or target attainment claim",
+    "liquidation_interference": {
+      "denominator": "0",
+      "numerator": "0",
+      "reason": "liquidation replay is unsupported; not measured",
+      "status": "N/A"
+    },
+    "normal_baseline_rejected_attempts": 0,
+    "normal_friction": {
+      "denominator": "0",
+      "numerator": "0",
+      "reason": "no intent identity/horizon policy; use observed transaction rejection metric",
+      "status": "N/A"
+    },
+    "observation": {
+      "end_block": 11,
+      "end_timestamp": 110,
+      "start_block": 10
+    },
+    "observed_transaction_rejection": {
+      "denominator": "0",
+      "numerator": "0",
+      "reason": "no normal borrow attempts",
+      "status": "N/A"
+    },
+    "units": {
+      "attack_prevention": "USD 8 decimals at each attempt block price",
+      "normal_friction": "normal intents",
+      "observed_transaction_rejection": "normal observed borrow attempts; no inferred intent linkage"
+    },
+    "unjudged": {
+      "attack_prevention": 0,
+      "liquidation_interference": "all liquidations unsupported",
+      "normal_friction": 0
+    },
+    "unknown_borrow_attempts": 0
+  },
+  "replay": {
+    "status": "ready",
+    "reason": null,
+    "data_sha256": "16e1d130a5a83a4d38c1385dcc0c74a6e3095ef5a7a751a8554602a19e1a339d",
+    "assumptions": [
+      "Credit-accounting model only: pool liquidity, gas, MEV and protocol execution are not simulated",
+      "Observed requests are replayed once in canonical order; no behavioral retries are inferred",
+      "Liquidations, transfers, pending settings and continuous-mode execution are not supported yet"
+    ],
+    "baseline": {
+      "outcomes": [
+        {
+          "block": 10,
+          "transaction_index": 0,
+          "log_index": 0,
+          "timestamp": 100,
+          "user": "alice",
+          "market": "example-pool",
+          "asset": "example-usdt",
+          "kind": "supply",
+          "label": "unknown",
+          "intent_id": null,
+          "attempt_id": null,
+          "requested_amount": "100000000",
+          "accepted": true,
+          "reason": null,
+          "charge_usd_8": "0",
+          "borrowed_usd_8": "0"
+        },
+        {
+          "block": 10,
+          "transaction_index": 1,
+          "log_index": 1,
+          "timestamp": 100,
+          "user": "alice",
+          "market": "example-pool",
+          "asset": "example-usdt",
+          "kind": "borrow",
+          "label": "attack",
+          "intent_id": null,
+          "attempt_id": null,
+          "requested_amount": "50000000",
+          "accepted": true,
+          "reason": null,
+          "charge_usd_8": "0",
+          "borrowed_usd_8": "5000000000"
+        },
+        {
+          "block": 10,
+          "transaction_index": 2,
+          "log_index": 2,
+          "timestamp": 100,
+          "user": "alice",
+          "market": "example-pool",
+          "asset": "example-usdt",
+          "kind": "repay",
+          "label": "unknown",
+          "intent_id": null,
+          "attempt_id": null,
+          "requested_amount": "10000000",
+          "accepted": true,
+          "reason": null,
+          "charge_usd_8": "0",
+          "borrowed_usd_8": "0"
+        },
+        {
+          "block": 10,
+          "transaction_index": 3,
+          "log_index": 3,
+          "timestamp": 100,
+          "user": "alice",
+          "market": "example-pool",
+          "asset": "example-usdt",
+          "kind": "withdraw",
+          "label": "unknown",
+          "intent_id": null,
+          "attempt_id": null,
+          "requested_amount": "80000000",
+          "accepted": false,
+          "reason": "insufficient_collateral",
+          "charge_usd_8": "0",
+          "borrowed_usd_8": "0"
+        }
+      ],
+      "checkpoint": {
+        "block": 11,
+        "block_hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "markets": [
+          {
+            "limiter": {
+              "capacity_usd_8": "3000000000",
+              "config_version": 1,
+              "duration": 600,
+              "epoch_start": 0,
+              "mode": "fixed",
+              "used_usd_8": "0"
+            },
+            "market": "example-pool",
+            "pending_changes": [],
+            "prices": [
+              {
+                "asset": "example-usdt",
+                "block": 11,
+                "usd_8": 100000000
+              }
+            ],
+            "seasoning_seconds": 7200,
+            "settings": [
+              {
+                "asset": "example-usdt",
+                "decimals": 6,
+                "liquidation_threshold_bps": 8000,
+                "ltv_bps": 7500,
+                "market": "example-pool"
+              }
+            ]
+          }
+        ],
+        "positions": [
+          {
+            "debts": [
+              {
+                "amount": "40000000",
+                "as_of": 110,
+                "asset": "example-usdt",
+                "interest_index": "1000000000000000000000000000",
+                "shares": {
+                  "denominator": "25000000000000000000",
+                  "numerator": "1"
+                }
+              }
+            ],
+            "lots": [
+              {
+                "amount": "100000000",
+                "asset": "example-usdt",
+                "claims": [],
+                "id": "event:10:0:0",
+                "matures_at": 7300,
+                "supplied_at": 100
+              }
+            ],
+            "market": "example-pool",
+            "user": "alice"
+          }
+        ],
+        "timestamp": 110,
+        "user_limits": []
+      }
+    },
+    "protected": {
+      "outcomes": [
+        {
+          "block": 10,
+          "transaction_index": 0,
+          "log_index": 0,
+          "timestamp": 100,
+          "user": "alice",
+          "market": "example-pool",
+          "asset": "example-usdt",
+          "kind": "supply",
+          "label": "unknown",
+          "intent_id": null,
+          "attempt_id": null,
+          "requested_amount": "100000000",
+          "accepted": true,
+          "reason": null,
+          "charge_usd_8": "0",
+          "borrowed_usd_8": "0"
+        },
+        {
+          "block": 10,
+          "transaction_index": 1,
+          "log_index": 1,
+          "timestamp": 100,
+          "user": "alice",
+          "market": "example-pool",
+          "asset": "example-usdt",
+          "kind": "borrow",
+          "label": "attack",
+          "intent_id": null,
+          "attempt_id": null,
+          "requested_amount": "50000000",
+          "accepted": false,
+          "reason": "bucket_exhausted",
+          "charge_usd_8": "0",
+          "borrowed_usd_8": "0"
+        },
+        {
+          "block": 10,
+          "transaction_index": 2,
+          "log_index": 2,
+          "timestamp": 100,
+          "user": "alice",
+          "market": "example-pool",
+          "asset": "example-usdt",
+          "kind": "repay",
+          "label": "unknown",
+          "intent_id": null,
+          "attempt_id": null,
+          "requested_amount": "10000000",
+          "accepted": true,
+          "reason": null,
+          "charge_usd_8": "0",
+          "borrowed_usd_8": "0"
+        },
+        {
+          "block": 10,
+          "transaction_index": 3,
+          "log_index": 3,
+          "timestamp": 100,
+          "user": "alice",
+          "market": "example-pool",
+          "asset": "example-usdt",
+          "kind": "withdraw",
+          "label": "unknown",
+          "intent_id": null,
+          "attempt_id": null,
+          "requested_amount": "80000000",
+          "accepted": true,
+          "reason": null,
+          "charge_usd_8": "0",
+          "borrowed_usd_8": "0"
+        }
+      ],
+      "checkpoint": {
+        "block": 11,
+        "block_hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "markets": [
+          {
+            "limiter": {
+              "capacity_usd_8": "3000000000",
+              "config_version": 1,
+              "duration": 600,
+              "epoch_start": 0,
+              "mode": "fixed",
+              "used_usd_8": "0"
+            },
+            "market": "example-pool",
+            "pending_changes": [],
+            "prices": [
+              {
+                "asset": "example-usdt",
+                "block": 11,
+                "usd_8": 100000000
+              }
+            ],
+            "seasoning_seconds": 7200,
+            "settings": [
+              {
+                "asset": "example-usdt",
+                "decimals": 6,
+                "liquidation_threshold_bps": 8000,
+                "ltv_bps": 7500,
+                "market": "example-pool"
+              }
+            ]
+          }
+        ],
+        "positions": [
+          {
+            "debts": [],
+            "lots": [
+              {
+                "amount": "20000000",
+                "asset": "example-usdt",
+                "claims": [],
+                "id": "event:10:0:0",
+                "matures_at": 7300,
+                "supplied_at": 100
+              }
+            ],
+            "market": "example-pool",
+            "user": "alice"
+          }
+        ],
+        "timestamp": 110,
+        "user_limits": []
+      }
+    }
+  }
+}
