@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Replay the fixed-block Aave runtimes and optionally check the deployed bytes."""
 import argparse
+from contextlib import contextmanager
 import hashlib
 import importlib.util
 import json
@@ -102,18 +103,35 @@ def replay_runtimes(root, targets, libraries):
     return matches
 
 
+class LiveFailure(Exception):
+    pass
+
+
+@contextmanager
+def live_stage(stage, fallback='verification failed'):
+    try:
+        yield
+    except deps.RpcFailure as error:
+        raise LiveFailure(f'{stage}: {error.diagnostic.value}') from None
+    except FAILURES:
+        raise LiveFailure(f'{stage}: {fallback}') from None
+
+
 def live_observation(entry, offline, rpc):
     if rpc is None:
         return {'status': 'not_requested'}
 
-    raw = ledger.creation_owner.raw_hex(deps.rpc(rpc, 'eth_getCode', [entry['address'], hex(deps.BLOCK)]))
+    with live_stage('runtime code request'):
+        response = deps.rpc(rpc, 'eth_getCode', [entry['address'], hex(deps.BLOCK)])
+    with live_stage('runtime code response', 'invalid bytecode'):
+        raw = ledger.creation_owner.raw_hex(response)
     held = offline['status'] == 'hold'
     expected = entry['historical_comparison']['deployed'] if held else offline
     encoded = raw.hex().encode('ascii') if held else raw
     encoding = ledger.HEX_TEXT if held else RAW_BYTES
     digest = hashlib.sha256(encoded).hexdigest()
-    require(bool(raw) and len(raw) == expected['runtime_bytes'] and digest == expected['runtime_sha256'],
-            'deployed runtime differs at fixed block')
+    if not raw or len(raw) != expected['runtime_bytes'] or digest != expected['runtime_sha256']:
+        raise LiveFailure('runtime comparison: deployed bytecode differs')
     return {'status': 'snapshot_match' if held else 'match', 'runtime_bytes': len(raw),
             'runtime_sha256': digest, 'hash_encoding': encoding}
 
@@ -144,11 +162,13 @@ def verify(root, rpc=None):
         ledger.check_address(targets[name]['address'], addr)
     matches = replay_runtimes(root, targets, libraries)
     if rpc is not None:
-        deps.preflight(rpc)
+        with live_stage('live preflight'):
+            deps.preflight(rpc)
     target_rows = evidence_rows(targets, matches, rpc)
     library_rows = evidence_rows(libraries, matches, rpc)
     if rpc is not None:
-        deps.preflight(rpc)
+        with live_stage('live postflight'):
+            deps.preflight(rpc)
     hold = [row for row in target_rows if row['offline']['status'] == 'hold']
     return {
         'schema_version': 1, **ledger.ANCHOR, 'status': 'hold' if hold else 'match',
@@ -179,10 +199,14 @@ def main(argv=None):
     try:
         rpc = None
         if args.live or args.rpc_env is not None:
-            rpc = deps.validate_rpc(deps.parse_env_file(args.rpc_env, 'SENTINEL_RPC_URL'))
+            with live_stage('RPC configuration', 'missing or invalid HTTPS endpoint'):
+                rpc = deps.validate_rpc(deps.parse_env_file(args.rpc_env, 'SENTINEL_RPC_URL'))
         result = verify(ROOT, rpc)
+    except LiveFailure as error:
+        print(f'runtime batch verification failed: {error}', file=sys.stderr)
+        return 1
     except FAILURES:
-        print('runtime batch verification failed: incomplete or inconsistent evidence', file=sys.stderr)
+        print('runtime batch verification failed: offline replay: incomplete or inconsistent evidence', file=sys.stderr)
         return 1
     print(json.dumps(result, indent=2, sort_keys=True))
     return 2 if result['status'] == 'hold' else 0

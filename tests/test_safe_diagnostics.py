@@ -8,6 +8,7 @@ import tempfile
 import traceback
 import unittest
 from unittest.mock import patch
+from urllib.error import HTTPError
 
 ROOT = Path(__file__).resolve().parents[1]
 MARKER = 'synthetic-api-key-marker'
@@ -18,6 +19,26 @@ spec.loader.exec_module(deps)
 
 
 class SafeDiagnosticTests(unittest.TestCase):
+    def test_rpc_classifies_http_without_echoing_request_or_remote_text(self):
+        expectations = {401: 'HTTP authentication or authorization failed', 403: 'HTTP authentication or authorization failed',
+                        429: 'HTTP rate limit', 503: 'HTTP upstream failure', 404: 'HTTP request rejected'}
+        for code, expected in expectations.items():
+            with self.subTest(code=code), patch.object(deps.time, 'sleep'), patch.object(
+                    deps, 'urlopen', side_effect=HTTPError(ENDPOINT, code, MARKER, None, None)) as request:
+                with self.assertRaises(deps.RpcFailure) as caught:
+                    deps.rpc(ENDPOINT, 'eth_chainId', [])
+                self.assertEqual(caught.exception.diagnostic.value, expected)
+                self.assertEqual(request.call_count, 2)
+                self.assertNotIn(MARKER, ''.join(traceback.format_exception(caught.exception)))
+
+    def test_preflight_reports_chain_and_block_mismatches_separately(self):
+        for response, expected in ((['0x2'], 'Ethereum chain ID differs'),
+                                   (['0x1', None], 'fixed block identity differs')):
+            with self.subTest(expected=expected), patch.object(deps, 'rpc', side_effect=response):
+                with self.assertRaises(deps.RpcFailure) as caught:
+                    deps.preflight(ENDPOINT)
+                self.assertEqual(caught.exception.diagnostic.value, expected)
+
     def test_rpc_error_codes_are_typed_and_never_echo_remote_values(self):
         for code in (ENDPOINT, {'key': MARKER}, True, None, -32000):
             with self.subTest(code=code):

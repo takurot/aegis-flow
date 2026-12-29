@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Read-only fixed-block source, proxy, authority and timelock verification."""
 import argparse
+from enum import Enum
 from http.client import HTTPException
 import hashlib
 import json
@@ -70,6 +71,24 @@ except ImportError:
 
 class Failure(Exception):
     pass
+
+
+class RpcDiagnostic(Enum):
+    TRANSPORT = 'RPC transport failure'
+    HTTP_AUTH = 'HTTP authentication or authorization failed'
+    RATE_LIMIT = 'HTTP rate limit'
+    HTTP_UPSTREAM = 'HTTP upstream failure'
+    HTTP_REJECTED = 'HTTP request rejected'
+    INVALID_RESPONSE = 'invalid RPC response'
+    REMOTE_ERROR = 'RPC returned an error'
+    WRONG_CHAIN = 'Ethereum chain ID differs'
+    WRONG_BLOCK = 'fixed block identity differs'
+
+
+class RpcFailure(Failure):
+    def __init__(self, message, diagnostic):
+        super().__init__(message)
+        self.diagnostic = diagnostic
 
 
 def validate_runtime_manifest(manifest):
@@ -157,6 +176,18 @@ def validate_rpc(value):
     return value
 
 
+def transport_diagnostic(error):
+    if not isinstance(error, HTTPError):
+        return RpcDiagnostic.TRANSPORT
+    if error.code in (401, 403):
+        return RpcDiagnostic.HTTP_AUTH
+    if error.code == 429:
+        return RpcDiagnostic.RATE_LIMIT
+    if 500 <= error.code < 600:
+        return RpcDiagnostic.HTTP_UPSTREAM
+    return RpcDiagnostic.HTTP_REJECTED
+
+
 def rpc(url, method, params):
     request = Request(
         url,
@@ -164,35 +195,35 @@ def rpc(url, method, params):
         headers={'Content-Type': 'application/json'},
     )
     last = None
-    for attempt in range(2):
+    for _ in range(2):
         try:
             with urlopen(request, timeout=40) as response:
                 payload = response.read(4 * 1024 * 1024 + 1)
-        except (ValueError, OSError, HTTPException):
-            last = Failure('RPC transport failure')
+        except (ValueError, OSError, HTTPException) as error:
+            last = RpcFailure('RPC transport failure', transport_diagnostic(error))
             time.sleep(1)
             continue
         if len(payload) > 4 * 1024 * 1024:
-            raise Failure('RPC response too large')
+            raise RpcFailure('RPC response too large', RpcDiagnostic.INVALID_RESPONSE)
         try:
             body = json.loads(payload)
-        except ValueError:
-            last = Failure('RPC JSON failure')
+        except (ValueError, RecursionError):
+            last = RpcFailure('RPC JSON failure', RpcDiagnostic.INVALID_RESPONSE)
             time.sleep(1)
             continue
         if (not isinstance(body, dict) or body.get('jsonrpc') != '2.0'
                 or type(body.get('id')) is not int or body['id'] != 1):
-            raise Failure('invalid RPC envelope')
+            raise RpcFailure('invalid RPC envelope', RpcDiagnostic.INVALID_RESPONSE)
         if 'error' in body:
             error = body['error']
             if (not isinstance(error, dict) or type(error.get('code')) is not int
                     or not isinstance(error.get('message'), str) or 'result' in body):
-                raise Failure('invalid RPC error envelope')
-            raise Failure(f"RPC error {error['code']}")
+                raise RpcFailure('invalid RPC error envelope', RpcDiagnostic.INVALID_RESPONSE)
+            raise RpcFailure(f"RPC error {error['code']}", RpcDiagnostic.REMOTE_ERROR)
         if 'result' not in body:
-            raise Failure('RPC response has no result')
+            raise RpcFailure('RPC response has no result', RpcDiagnostic.INVALID_RESPONSE)
         return body['result']
-    raise last or Failure('RPC failure')
+    raise last or RpcFailure('RPC failure', RpcDiagnostic.TRANSPORT)
 
 
 def source_json(url):
@@ -364,11 +395,11 @@ def resolve_admin(url, address, candidates):
 
 def preflight(url):
     if rpc(url, 'eth_chainId', []) != '0x1':
-        raise Failure('RPC chain must be Ethereum mainnet (1)')
+        raise RpcFailure('RPC chain must be Ethereum mainnet (1)', RpcDiagnostic.WRONG_CHAIN)
     block = rpc(url, 'eth_getBlockByNumber', [hex(BLOCK), False])
     expected = {'hash': BLOCK_HASH, 'number': hex(BLOCK), 'timestamp': hex(TIMESTAMP)}
     if not isinstance(block, dict) or any(block.get(key) != value for key, value in expected.items()):
-        raise Failure('fixed block identity mismatch')
+        raise RpcFailure('fixed block identity mismatch', RpcDiagnostic.WRONG_BLOCK)
 
 
 def first_code_block(url, address):
