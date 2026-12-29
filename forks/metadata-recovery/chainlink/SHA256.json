@@ -6,6 +6,8 @@
   "USDC_price_source_aggregator-transaction.json": "80d5460c808ab5640334caf1bccf6790e11d74e0e2f35725862c984abaca2ec9",
   "WETH_price_source-block.json": "c9522ee9155af515538d324e8d38b3c2096e30290f586ef466d47b83f0e1f900",
   "WETH_price_source-candidate-bundle.json": "5c49293ba99f2d64ce06cc378c710345c6a15576a1dfc53a4f7a10e5aa75add7",
+  "WETH_price_source-deployment-era-bundle.json": "4e998951703602848f173d9470705ed3cca7b3e6110cb1a8019c104b959cc42e",
+  "WETH_price_source-deployment-era-comparison.json": "79876f8e9fc497d5f20f7c6ab3dfa3b47964a4d6f93e5754efccf779ea97a2ac",
   "WETH_price_source-explorer-observation.json": "3ab83c1336c1b5e4775198982713443e4cd09faec7dfed5850fcca6fd00190f3",
   "WETH_price_source-receipt.json": "8d4e35728e2e82bdabe0278a737d34ca307e94292377a3e5a9f3ba638c2eb595",
   "WETH_price_source-transaction.json": "df75d827260fb880484f7fd9058319a14841b87a123c18816827902d2e6b0b4a",
