@@ -8,12 +8,16 @@
   --ink: light-dark(#18231d, #f5f8ee);
   --muted: light-dark(#43544a, #becec4);
   --line: light-dark(#d0d8cd, #485a50);
-  --focus: light-dark(#18525d, #b5e8ff);
+  --focus: currentColor;
   --action: #d6f78b;
   --action-ink: #1b2a1b;
 
   color: var(--ink);
   background: var(--paper);
+}
+
+@supports (color: light-dark(black, white)) {
+  :root { --focus: light-dark(#18525d, #b5e8ff); }
 }
 
 :root[data-theme='light'] { color-scheme: light; }
@@ -81,6 +85,7 @@ a { color: inherit; }
 
 .brand-mark {
   display: grid;
+  flex: none;
   place-items: center;
   width: 1.65rem;
   aspect-ratio: 1;
@@ -134,6 +139,7 @@ h1 {
   line-height: 1.02;
   letter-spacing: -0.049em;
   text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 
 .hero p,
@@ -225,16 +231,30 @@ h1 {
   .header-inner,
   .header-inner nav { gap: 0.65rem; }
 
-  .theme-picker span {
-    position: absolute;
-    clip-path: inset(50%);
-  }
-}
-
-@media (max-width: 19rem) {
   .header-inner,
   .header-inner nav { flex-wrap: wrap; }
 
-  .header-inner { padding-block: 0.35rem; }
-  .header-inner nav { flex-basis: 100%; }
+  .header-inner {
+    row-gap: 0.25rem;
+    padding-block: 0.35rem;
+  }
+
+  .header-inner nav {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .wordmark { white-space: normal; }
+
+  .theme-picker { margin-inline-start: auto; }
+
+  .theme-picker span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }

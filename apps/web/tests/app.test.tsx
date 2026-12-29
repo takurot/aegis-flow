@@ -30,6 +30,8 @@ describe('app shell', () => {
     const main = screen.getByRole('main')
     expect(document.activeElement).toBe(main)
 
+    demoLink.focus()
+    expect(document.activeElement).toBe(demoLink)
     await navigate('#/incidents/synthetic-demo?version=1')
     expect(within(main).getByRole('heading', { name: 'Incident Replay' })).toBeTruthy()
     expect(within(main).getByText('synthetic-demo')).toBeTruthy()

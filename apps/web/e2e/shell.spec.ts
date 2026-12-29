@@ -40,12 +40,14 @@ test('loads and reloads a versioned direct link with only static requests', asyn
     return route.abort()
   })
 
-  const link = `/${demo.replace('version=1', 'version=2')}`
+  const link = '/preview/aegis/#/incidents/another-fictional-incident?version=2'
   const response = await page.goto(link)
   expect(response?.ok()).toBe(true)
   await expect(page.getByRole('heading', { name: 'Incident Replay' })).toBeVisible()
+  await expect(page.getByText('another-fictional-incident', { exact: true })).toBeVisible()
   await expect(page.getByText('2', { exact: true })).toBeVisible()
   await page.reload()
+  await expect(page.getByText('another-fictional-incident', { exact: true })).toBeVisible()
   await expect(page.getByText('2', { exact: true })).toBeVisible()
   await page.getByRole('link', { name: 'Aegis Flow Lab home' }).click()
   await page.reload()
@@ -62,6 +64,10 @@ test('fits a narrow screen and offers light, dark, and system appearance', async
   const color = await main.evaluate((element) => getComputedStyle(element).color)
   const picker = page.getByRole('combobox', { name: 'Theme' })
   await expect(picker).toHaveValue('system')
+  await page.emulateMedia({ colorScheme: 'light' })
+  await expect(main).not.toHaveCSS('color', color)
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expect(main).toHaveCSS('color', color)
   await picker.selectOption('light')
   await expect(page.locator('html')).toHaveCSS('color-scheme', 'light')
   await expect(main).not.toHaveCSS('color', color)
@@ -73,4 +79,15 @@ test('fits a narrow screen and offers light, dark, and system appearance', async
 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
   await expect(page.getByRole('link', { name: 'Try demo' })).toBeInViewport()
+})
+
+test('reflows enlarged text within 305px and 320px viewports', async ({ page }) => {
+  await page.goto('/preview/aegis/')
+  await page.addStyleTag({ content: ':root { font-family: monospace; font-size: 150%; }' })
+
+  for (const width of [305, 320]) {
+    await page.setViewportSize({ width, height: 690 })
+    await expect(page.getByRole('combobox', { name: 'Theme' })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+  }
 })

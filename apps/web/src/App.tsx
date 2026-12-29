@@ -3,6 +3,7 @@ import { demoHref, homeHref, parseRoute } from './routes'
 import type { Route } from './routes'
 import { ThemePicker } from './ThemePicker'
 
+const repositoryHref = 'https://github.com/takurot/aegis-flow'
 const titles = {
   home: 'Aegis Flow Lab',
   replay: 'Incident Replay · Aegis Flow Lab',
@@ -91,7 +92,7 @@ export function App() {
               <span className="brand-mark" aria-hidden="true" />
               Aegis Flow Lab
             </a>
-            <a className="source-link" href="https://github.com/takurot/aegis-flow">GitHub</a>
+            <a className="source-link" href={repositoryHref}>GitHub</a>
           </nav>
           <ThemePicker />
         </div>
